@@ -5,5 +5,5 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   base: process.env.VITE_BASE || "/",
   plugins: [react(), tailwindcss()],
-  test: { environment: "jsdom" },
+  test: { environment: "jsdom", setupFiles: ["fake-indexeddb/auto"] },
 });
