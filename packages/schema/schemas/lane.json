@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lane",
+  "description": "One resume and the way it is used to search and tailor.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "baseDocument", "targetTitles", "itemIds", "rules", "filters"],
+  "properties": {
+    "id": { "type": "string" },
+    "name": { "type": "string", "minLength": 1 },
+    "baseDocument": { "type": "string" },
+    "targetTitles": { "type": "array", "items": { "type": "string" } },
+    "itemIds": { "type": "array", "items": { "type": "string" } },
+    "rules": { "type": "array", "items": { "type": "string" } },
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["locations", "remote", "needsSponsorship", "newGrad"],
+      "properties": {
+        "locations": { "type": "array", "items": { "type": "string" } },
+        "remote": { "type": "boolean" },
+        "needsSponsorship": { "type": "boolean" },
+        "newGrad": { "type": "boolean" }
+      }
+    }
+  }
+}

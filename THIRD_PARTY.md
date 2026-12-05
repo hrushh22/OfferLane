@@ -12,6 +12,10 @@ and any model, voice, avatar, font or dataset.
 | Tailwind CSS, @tailwindcss/vite | Styling | MIT |
 | clsx, tailwind-merge | Class names | MIT |
 | Zod | Runtime validation | MIT |
+| Dexie, dexie-react-hooks | Browser storage | Apache-2.0 |
+| pdf.js (pdfjs-dist) | Reading PDFs | Apache-2.0 |
+| Mammoth | Reading Word files | BSD-2-Clause |
+| fake-indexeddb | Tests | Apache-2.0 |
 | json-schema-to-zod | Code generation | ISC |
 | datamodel-code-generator | Code generation | MIT |
 | FastAPI, Pydantic | API | MIT |

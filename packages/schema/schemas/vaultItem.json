@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VaultItem",
+  "description": "One fact in the career vault, with where it came from.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind", "title", "organisation", "start", "end", "text", "sources", "needsReview"],
+  "properties": {
+    "id": { "type": "string" },
+    "kind": { "type": "string", "enum": ["summary", "experience", "project", "education", "publication", "skill", "award", "other"] },
+    "title": { "type": "string" },
+    "organisation": { "type": "string" },
+    "start": { "type": "string", "description": "YYYY or YYYY-MM, empty if unknown." },
+    "end": { "type": "string", "description": "YYYY, YYYY-MM or present, empty if unknown." },
+    "text": { "type": "string" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document", "line"],
+        "properties": { "document": { "type": "string" }, "line": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "needsReview": { "type": "boolean" }
+  }
+}
