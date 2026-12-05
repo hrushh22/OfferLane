@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Design tokens. Components use these names only, so a theme change happens here. */
+:root {
+  --bg: oklch(0.985 0.003 250);
+  --surface: oklch(1 0 0);
+  --text: oklch(0.23 0.02 260);
+  --muted: oklch(0.52 0.02 260);
+  --line: oklch(0.91 0.006 260);
+  --accent: oklch(0.5 0.17 262);
+  --accent-text: oklch(0.99 0 0);
+  --good: oklch(0.55 0.13 150);
+  --warn: oklch(0.62 0.13 70);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.17 0.015 260);
+    --surface: oklch(0.21 0.018 260);
+    --text: oklch(0.94 0.005 260);
+    --muted: oklch(0.7 0.015 260);
+    --line: oklch(0.31 0.018 260);
+    --accent: oklch(0.72 0.13 262);
+    --accent-text: oklch(0.17 0.015 260);
+    --good: oklch(0.76 0.14 150);
+    --warn: oklch(0.8 0.13 75);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+}
+
+body {
+  @apply bg-bg text-text antialiased;
+}

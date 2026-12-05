@@ -1,0 +1,29 @@
+name: Health
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      SITE: https://hrushh22.github.io/OfferLane/
+      API: ${{ vars.OFFERLANE_API_BASE }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Site
+        run: curl --fail --silent --show-error --retry 3 --max-time 30 -o /dev/null "$SITE"
+      - name: API
+        if: env.API != ''
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 15 --retry-all-errors --max-time 90 "$API/api/health"
+      - name: Open an issue
+        if: failure()
+        run: |
+          if [ -z "$(gh issue list --state open --search 'Health check failed in:title' --json number --jq '.[].number')" ]; then
+            gh issue create --title "Health check failed" --body "See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

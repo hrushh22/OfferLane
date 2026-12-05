@@ -1,0 +1,25 @@
+# Third-party software, models, assets and data
+
+Everything used here must have an open licence that allows redistribution and commercial use.
+`scripts/check_licences.py` checks every installed npm and Python package in CI; this file lists what is used directly,
+and any model, voice, avatar, font or dataset.
+
+| Item | Used for | Licence |
+|---|---|---|
+| React, React DOM | Web app | MIT |
+| Vite, @vitejs/plugin-react | Web build | MIT |
+| TypeScript | Type checking | Apache-2.0 |
+| Tailwind CSS, @tailwindcss/vite | Styling | MIT |
+| clsx, tailwind-merge | Class names | MIT |
+| Zod | Runtime validation | MIT |
+| json-schema-to-zod | Code generation | ISC |
+| datamodel-code-generator | Code generation | MIT |
+| FastAPI, Pydantic | API | MIT |
+| Uvicorn, HTTPX | API server and tests | BSD-3-Clause |
+| Vitest, Testing Library, jsdom, ESLint | Tests and linting | MIT |
+| pytest, Ruff | Tests and linting | MIT |
+| uv (build image) | Python packaging | MIT or Apache-2.0 |
+
+The UI components in `apps/web/src/components/ui` follow the conventions of shadcn/ui (MIT).
+
+No models, voices, avatars, fonts or datasets are included yet.

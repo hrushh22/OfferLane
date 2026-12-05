@@ -1,0 +1,7 @@
+# Self-hosting. The web app, database and crawler join as their milestones land.
+services:
+  api:
+    build: ./services/api
+    ports: ["8000:8000"]
+    environment:
+      ALLOWED_ORIGINS: http://localhost:5173
