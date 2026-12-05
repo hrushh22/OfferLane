@@ -21,12 +21,14 @@ describe("feed", () => {
     expect(ids(windows[3], { ...none, remoteOnly: true, earlyCareer: true })).toEqual(["3"]);
     expect(ids(windows[3], { ...none, query: "data spark" })).toEqual(["2"]);
   });
-  it("ranks by the lane's skills and titles, newest first without a lane", () => {
-    expect(rank(jobs, undefined, []).map((r) => r.job.id)).toEqual(["1", "2", "3"]);
-    const lane = { targetTitles: ["Data Engineering", "Data Engineer"] } as Lane;
-    const items = [{ text: "SQL, Spark and computer vision pipelines", title: "" } as VaultItem];
-    const [best] = rank(jobs, lane, items);
-    expect(best).toMatchObject({ job: { id: "2" }, score: 100, matched: ["SQL", "Spark", "computer vision"] });
+  it("ranks by the chosen lane, finds the best lane and points out a better one", () => {
+    const facts = (id: string, title: string, text: string) => ({ lane: { id, name: id, targetTitles: [title] } as Lane, items: [{ text, title: "" } as VaultItem] });
+    const lanes = [facts("data", "Data Engineer", "SQL, Spark and computer vision pipelines"), facts("sales", "Sales Lead", "Closed deals")];
+    expect(rank(jobs, lanes, "").map((r) => [r.job.id, r.fit])).toEqual([["1", undefined], ["2", undefined], ["3", undefined]]);
+    expect(rank(jobs, lanes, "data")[0]).toMatchObject({ job: { id: "2" }, fit: { score: 100, missing: [] } });
+    expect(rank(jobs, lanes, "data").find((r) => r.job.id === "1")?.better?.lane.id).toBe("sales");
+    expect(rank(jobs, lanes, "all").map((r) => [r.job.id, r.fit?.lane.id])).toEqual([["2", "data"], ["3", "data"], ["1", "sales"]]);
+    expect(rank(jobs, lanes, "sales").find((r) => r.job.id === "2")?.fit?.missing).toEqual(["SQL", "Spark", "computer vision"]);
   });
   it("loads packed and unpacked shards", async () => {
     const fetcher: typeof fetch = async (url) => {

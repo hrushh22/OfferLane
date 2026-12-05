@@ -37,27 +37,56 @@ export function ago(time: number, now: number): string {
   return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
 }
 
-export interface Ranked {
-  job: Job;
+export interface LaneFacts {
+  lane: Lane;
+  items: VaultItem[];
+}
+
+export interface Fit {
+  lane: Lane;
   score: number;
   matched: string[];
+  missing: string[];
+}
+
+export interface Ranked {
+  job: Job;
+  fit?: Fit; // the chosen lane, or the best one across all lanes
+  better?: Fit; // another lane that fits clearly better than the chosen one
+}
+
+export const ALL_LANES = "all";
+const CLEARLY = 15;
+
+const prepare = ({ lane, items }: LaneFacts) => ({
+  lane,
+  text: ` ${items.map((i) => tokens(`${i.text} ${i.title}`).join(" ")).join(" ")} `,
+  titles: new Set(tokens(lane.targetTitles.join(" ")).filter((t) => t.length > 1 && t !== "and")),
+});
+
+function fit(job: Job, facts: ReturnType<typeof prepare>): Fit {
+  const has = (skill: string) => facts.text.includes(` ${tokens(skill).join(" ")} `);
+  const matched = job.skills.filter(has);
+  const shared = tokens(job.title).filter((t) => facts.titles.has(t)).length;
+  const coverage = job.skills.length ? matched.length / Math.max(3, job.skills.length) : 0;
+  return { lane: facts.lane, matched, missing: job.skills.filter((s) => !has(s)), score: Math.round(60 * coverage + 40 * Math.min(1, shared / 2)) };
 }
 
 /**
  * A first, simple match: shared skills and title words. It says what it counted, and nothing more.
  * Jobs that score the same stay in newest-first order.
  */
-export function rank(jobs: Job[], lane: Lane | undefined, items: VaultItem[]): Ranked[] {
-  const text = ` ${items.map((i) => tokens(`${i.text} ${i.title}`).join(" ")).join(" ")} `;
-  const titles = new Set(tokens(lane?.targetTitles.join(" ") ?? "").filter((t) => t.length > 1 && t !== "and"));
+export function rank(jobs: Job[], lanes: LaneFacts[], chosen: string): Ranked[] {
+  const prepared = chosen ? lanes.map(prepare) : [];
   return jobs
-    .map((job) => {
-      const matched = lane ? job.skills.filter((s) => text.includes(` ${tokens(s).join(" ")} `)) : [];
-      const shared = tokens(job.title).filter((t) => titles.has(t)).length;
-      const coverage = job.skills.length ? matched.length / Math.max(3, job.skills.length) : 0;
-      return { job, matched, score: lane ? Math.round(60 * coverage + 40 * Math.min(1, shared / 2)) : 0 };
+    .map((job): Ranked => {
+      const fits = prepared.map((p) => fit(job, p));
+      const best = fits.reduce<Fit | undefined>((top, f) => (!top || f.score > top.score ? f : top), undefined);
+      if (chosen === ALL_LANES) return { job, fit: best };
+      const own = fits.find((f) => f.lane.id === chosen);
+      return { job, fit: own, better: own && best && best.score >= own.score + CLEARLY ? best : undefined };
     })
-    .sort((a, b) => b.score - a.score || postedTime(b.job) - postedTime(a.job));
+    .sort((a, b) => (b.fit?.score ?? 0) - (a.fit?.score ?? 0) || postedTime(b.job) - postedTime(a.job));
 }
 
 export interface Filters {
