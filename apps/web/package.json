@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run src",
+    "eval:parsing": "vitest run evals"
   },
   "dependencies": {
     "@offerlane/schema": "*",
@@ -26,12 +27,15 @@
     "@tailwindcss/vite": "^4.1.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.3.0",
+    "@types/jsdom": "^21.1.7",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "docx": "^9.16.2",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^26.0.0",
+    "pdf-lib": "^1.17.1",
     "tailwindcss": "^4.1.0",
     "vite": "^7.1.0",
     "vitest": "^3.2.0"

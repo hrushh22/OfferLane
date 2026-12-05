@@ -63,7 +63,7 @@ export function splitDates(text: string): { rest: string; start: string; end: st
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
-const PHONE = /(\+?\d[\d\s().-]{8,}\d)/;
+const PHONE = /((?:\+|\()?\d[\d\s().-]{8,}\d)/;
 const LINK = /\b(?:https?:\/\/)?(?:www\.)?(?:[a-z0-9-]+\.)+(?:com|org|io|dev|net|edu|ai|me|app)(?:\/[^\s|,]*)?/gi;
 const BULLET = /^\s*(?:[•▪◦●‣∙·*]|[-–]\s)\s*/;
 

@@ -34,10 +34,9 @@ export function groupLines(pieces: TextPiece[]): Line[] {
     });
 }
 
-export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
-  const pdfjs = await import("pdfjs-dist");
-  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+type PdfLibrary = Pick<typeof import("pdfjs-dist"), "getDocument">;
+
+export async function readPdf(pdfjs: PdfLibrary, data: ArrayBuffer | Uint8Array): Promise<Line[]> {
   const task = pdfjs.getDocument({ data });
   const doc = await task.promise;
   const lines: Line[] = [];
@@ -50,6 +49,13 @@ export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
     await task.destroy();
   }
   return lines;
+}
+
+export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
+  const pdfjs = await import("pdfjs-dist");
+  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  return readPdf(pdfjs, data);
 }
 
 export function htmlLines(html: string): Line[] {

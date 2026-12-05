@@ -3,7 +3,8 @@
 A free, open-source job-hunt portal: a fresh job feed matched to each of your resumes, tailoring, autofill and
 interview practice.
 
-**Status:** early. The foundations are in place; the features are being built.
+**Status:** early. You can add resumes (PDF or Word), keep each as a lane, and back up your vault, all in the browser.
+The job feed, tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
 
 ## Layout
 | Path | What |
@@ -27,6 +28,9 @@ Set `VITE_API_BASE=http://localhost:8000` to connect them, or run the API with `
 
 ## Check it
 `bash scripts/check.sh` generates the shared types, then lints, typechecks, tests, builds and checks licences.
+
+## Quality
+Resume parsing has a gate in CI; [docs/EVAL.md](docs/EVAL.md) says what it does and does not show.
 
 ## Licence
 [MIT](LICENSE). Third-party items are listed in [THIRD_PARTY.md](THIRD_PARTY.md).

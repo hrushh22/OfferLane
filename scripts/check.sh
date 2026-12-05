@@ -8,6 +8,7 @@ npm run generate
 npm run lint
 npm run typecheck
 npm test
+npm run eval:parsing -w @offerlane/web
 npm run build
 python3 scripts/check_licences.py npm
 uv run --project "$api" ruff check --config "$api/pyproject.toml" "$api" scripts

@@ -16,6 +16,7 @@ and any model, voice, avatar, font or dataset.
 | pdf.js (pdfjs-dist) | Reading PDFs | Apache-2.0 |
 | Mammoth | Reading Word files | BSD-2-Clause |
 | fake-indexeddb | Tests | Apache-2.0 |
+| docx, pdf-lib | Making synthetic resumes for evaluation | MIT |
 | json-schema-to-zod | Code generation | ISC |
 | datamodel-code-generator | Code generation | MIT |
 | FastAPI, Pydantic | API | MIT |
