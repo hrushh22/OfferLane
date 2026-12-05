@@ -3,7 +3,8 @@
 A free, open-source job-hunt portal: a fresh job feed matched to each of your resumes, tailoring, autofill and
 interview practice.
 
-**Status:** early. You can add resumes (PDF or Word), keep each as a lane, and back up your vault, all in the browser.
+**Status:** early. You can add resumes (PDF or Word), keep each as a lane, import facts from GitHub, ORCID, BibTeX or a
+LinkedIn export, search them with their sources, and make an encrypted backup, all in the browser.
 The job feed, tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
 
 ## Layout

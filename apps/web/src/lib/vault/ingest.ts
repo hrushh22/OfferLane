@@ -19,21 +19,64 @@ export function itemId(draft: Pick<Draft, "kind" | "organisation" | "text">): st
 
 export const laneName = (file: string) => file.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s*\b(resume|cv)\b\s*/gi, " ").trim() || "Resume";
 
+/** Stores drafts from one source, merging them into facts already known. Returns their ids. */
+async function putItems(vault: Vault, document: string, drafts: Draft[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const { line, ...draft } of drafts) {
+    const id = itemId(draft);
+    const known = await vault.items.get(id);
+    const sources = (known?.sources ?? []).filter((s) => s.document !== document || s.line !== line);
+    const item: VaultItem = { ...(known ?? { ...draft, id, needsReview: false }), sources: [...sources, { document, line }] };
+    await vault.items.put(item);
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/** Adds facts from a link or export to the vault and to one lane. */
+export async function addToLane(vault: Vault, laneId: string, document: string, drafts: Draft[]): Promise<number> {
+  if (drafts.length === 0) throw new Error("Nothing to import was found.");
+  return vault.transaction("rw", vault.documents, vault.items, vault.lanes, async () => {
+    const lane = await vault.lanes.get(laneId);
+    if (!lane) throw new Error("Choose a lane first.");
+    await vault.documents.put({ name: document, lines: drafts.map((d) => d.text) });
+    const ids = await putItems(vault, document, drafts);
+    const added = ids.filter((id) => !lane.itemIds.includes(id));
+    await vault.lanes.put({ ...lane, itemIds: [...lane.itemIds, ...added] });
+    return added.length;
+  });
+}
+
+/** Takes a fact out of a lane. The vault drops it once no lane uses it. */
+export async function removeFromLane(vault: Vault, laneId: string, itemId: string): Promise<void> {
+  await vault.transaction("rw", vault.items, vault.lanes, async () => {
+    const lane = await vault.lanes.get(laneId);
+    if (!lane) return;
+    await vault.lanes.put({ ...lane, itemIds: lane.itemIds.filter((id) => id !== itemId) });
+    if (!(await vault.lanes.toArray()).some((l) => l.itemIds.includes(itemId))) await vault.items.delete(itemId);
+  });
+}
+
+/** Deletes a lane, the facts only it used, and resume text nothing refers to any more. */
+export async function deleteLane(vault: Vault, laneId: string): Promise<void> {
+  await vault.transaction("rw", vault.documents, vault.items, vault.lanes, async () => {
+    await vault.lanes.delete(laneId);
+    const lanes = await vault.lanes.toArray();
+    const used = new Set(lanes.flatMap((l) => l.itemIds));
+    await vault.items.filter((i) => !used.has(i.id)).delete();
+    const cited = new Set((await vault.items.toArray()).flatMap((i) => i.sources.map((s) => s.document)));
+    for (const l of lanes) cited.add(l.baseDocument);
+    await vault.documents.filter((d) => !cited.has(d.name)).delete();
+  });
+}
+
 /** Adds one resume to the vault, merging duplicate facts, and creates or refreshes its lane. */
 export async function ingest(vault: Vault, document: string, lines: Line[], name = laneName(document)): Promise<Lane> {
   const parsed = parseResume(lines);
   if (parsed.items.length === 0) throw new Error(`No resume sections found in ${document}. A scanned image has no text to read.`);
   return vault.transaction("rw", vault.documents, vault.items, vault.lanes, async () => {
     await vault.documents.put({ name: document, lines: lines.map((l) => l.text) });
-    const ids: string[] = [];
-    for (const { line, ...draft } of parsed.items) {
-      const id = itemId(draft);
-      const known = await vault.items.get(id);
-      const sources = (known?.sources ?? []).filter((s) => s.document !== document || s.line !== line);
-      const item: VaultItem = { ...(known ?? { ...draft, id, needsReview: false }), sources: [...sources, { document, line }] };
-      await vault.items.put(item);
-      if (!ids.includes(id)) ids.push(id);
-    }
+    const ids = await putItems(vault, document, parsed.items);
     const existing = await vault.lanes.where("name").equals(name).first();
     const lane: Lane = {
       id: existing?.id ?? crypto.randomUUID(),

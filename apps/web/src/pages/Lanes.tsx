@@ -7,7 +7,10 @@ import { jackResumes } from "../demo/jack";
 import { fileLines, textLines } from "../lib/resume/extract";
 import { exportBackup, importBackup } from "../lib/vault/backup";
 import type { Vault } from "../lib/vault/db";
-import { ingest } from "../lib/vault/ingest";
+import { search } from "../lib/search/bm25";
+import { addToLane, ingest, removeFromLane } from "../lib/vault/ingest";
+import { Imports } from "./Imports";
+import { LaneSettings } from "./LaneSettings";
 
 const kinds = ["summary", "experience", "project", "education", "publication", "skill", "award", "other"] as const;
 
@@ -19,6 +22,8 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [passphrase, setPassphrase] = useState("");
+  const [query, setQuery] = useState("");
+  const shown = query.trim() && items ? search(items, query).map((r) => r.item) : items;
 
   async function run(task: () => Promise<string>) {
     setBusy(true);
@@ -101,8 +106,18 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
                 <h2 className="font-medium">{lane.name}</h2>
                 <Badge>{lane.baseDocument}</Badge>
               </div>
+              <LaneSettings key={lane.id} vault={vault} lane={lane} />
+              <input
+                type="search"
+                aria-label="Search this lane"
+                placeholder="Search this lane, for example: latency Postgres"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm"
+              />
+              {query.trim() && shown?.length === 0 && <p className="text-sm text-muted">Nothing in this lane mentions that.</p>}
               {kinds.map((kind) => {
-                const group = items?.filter((i) => i.kind === kind) ?? [];
+                const group = shown?.filter((i) => i.kind === kind) ?? [];
                 if (group.length === 0) return null;
                 return (
                   <div key={kind}>
@@ -110,7 +125,12 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
                     <ul className={kind === "skill" ? "mt-2 flex flex-wrap gap-1.5" : "mt-2 space-y-2"}>
                       {group.map((item) =>
                         kind === "skill" ? (
-                          <li key={item.id}><Badge>{item.text}</Badge></li>
+                          <li key={item.id}>
+                            <Badge>
+                              {item.text}
+                              <button type="button" className="ml-1.5" aria-label={`Remove ${item.text}`} onClick={() => void removeFromLane(vault, lane.id, item.id)}>×</button>
+                            </Badge>
+                          </li>
                         ) : (
                           <li key={item.id} className="text-sm">
                             <p>{item.text}</p>
@@ -118,6 +138,8 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
                               {[item.title, item.organisation, [item.start, item.end].filter(Boolean).join(" to ")].filter(Boolean).join(" · ")}
                               {" · "}source: {item.sources.map((s) => `${s.document}, line ${s.line + 1}`)[0]}
                               {item.sources.length > 1 && ` and ${item.sources.length - 1} more`}
+                              {" · "}
+                              <button type="button" className="underline" aria-label={`Remove: ${item.text}`} onClick={() => void removeFromLane(vault, lane.id, item.id)}>remove</button>
                             </p>
                           </li>
                         ),
@@ -129,6 +151,15 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
             </Card>
           )}
         </>
+      )}
+
+      {lane && (
+        <Imports
+          busy={busy}
+          onImport={(source, read) =>
+            void run(async () => `Added ${await addToLane(vault, lane.id, source, await read())} new facts from ${source}. Please check them.`)
+          }
+        />
       )}
 
       <Card className="space-y-2">
