@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Health",
+  "description": "Response of GET /api/health.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "service", "version", "commit", "uptime_seconds"],
+  "properties": {
+    "status": { "type": "string", "enum": ["ok"] },
+    "service": { "type": "string" },
+    "version": { "type": "string" },
+    "commit": { "type": "string" },
+    "uptime_seconds": { "type": "number", "minimum": 0 }
+  }
+}

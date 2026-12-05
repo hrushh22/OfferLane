@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: offerlane-api
+    runtime: docker
+    plan: free
+    rootDir: services/api
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
