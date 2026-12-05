@@ -1,0 +1,41 @@
+# Generated from packages/schema/schemas. Do not edit; run `npm run generate`.
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict, Field, conint
+
+
+class Seniority(StrEnum):
+    intern = "intern"
+    new_grad = "new-grad"
+    junior = "junior"
+    mid = "mid"
+    senior = "senior"
+    staff = "staff"
+    manager = "manager"
+
+
+class Job(BaseModel):
+    """
+    One open job in a feed shard.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: str
+    source: str
+    company: str
+    title: str
+    url: str
+    location: str
+    remote: bool
+    seniority: Seniority
+    salaryMin: conint(ge=0) = Field(..., description="US dollars a year; 0 if not stated.")
+    salaryMax: conint(ge=0)
+    skills: list[str]
+    snippet: str
+    postedAt: str = Field(..., description="ISO time the board reports; empty if it reports none.")
+    firstSeen: str = Field(..., description="ISO time this crawler first saw the job.")

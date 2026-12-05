@@ -1,0 +1,204 @@
+"""Fetches boards, compares with the previous run, and writes feed shards and the history log."""
+
+import gzip
+import json
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from feed import enrich
+from feed.connectors import CONNECTORS, Posting
+
+# Shard name -> upper age limit in hours. A job sits in the first shard whose limit it is under.
+SHARDS = (("h1", 1), ("h24", 24), ("h48", 48), ("d7", 168))
+HISTORY = pa.schema(
+    [(n, pa.string()) for n in ("at", "event", "id", "company", "title", "location", "posted_at", "first_seen")]
+)
+
+
+@dataclass(frozen=True)
+class Board:
+    source: str
+    token: str
+    company: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.source}:{self.token}"
+
+
+def stamp(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def to_job(board: Board, p: Posting, first_seen: str) -> dict | None:
+    if not enrich.in_scope(p.location, p.remote):
+        return None
+    text = enrich.plain(p.text)
+    low, high = p.salary if p.salary != (0, 0) else enrich.salary(text)
+    return {
+        "id": f"{board.key}:{p.key}",
+        "source": board.source,
+        "company": board.company,
+        "title": p.title.strip(),
+        "url": p.url,
+        "location": p.location.strip(),
+        "remote": p.remote or "remote" in p.location.lower(),
+        "seniority": enrich.seniority(p.title.strip()),
+        "salaryMin": low,
+        "salaryMax": high,
+        "skills": enrich.skills(f"{p.title} {text}"),
+        # A short extract only: the full description stays on the company's own page.
+        "snippet": text[:280],
+        "postedAt": p.posted_at,
+        "firstSeen": first_seen,
+    }
+
+
+def fetch(client: httpx.Client, board: Board, etag: str) -> tuple[str, list[Posting] | None, str]:
+    """Returns (status, postings, etag). Status is "ok", "unchanged" or an error message."""
+    url, read = CONNECTORS[board.source]
+    headers = {"If-None-Match": etag} if etag else {}
+    for attempt in range(3):
+        try:
+            res = client.get(url.format(token=board.token), headers=headers)
+            if res.status_code == 304:
+                return "unchanged", None, etag
+            if res.status_code == 429 or res.status_code >= 500:
+                time.sleep(2**attempt * 2)
+                continue
+            res.raise_for_status()
+            return "ok", read(res.json(), board.token), res.headers.get("etag", "")
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+            problem = f"{type(error).__name__}: {str(error)[:120]}"
+            if not isinstance(error, httpx.TransportError):
+                return problem, None, etag
+    return "gave up after retries", None, etag
+
+
+def merge(state: dict, boards: list[Board], results: list, now: datetime) -> tuple[dict, list[dict], dict]:
+    """New state, history events and a per-board report. A board that failed keeps its previous jobs."""
+    at = stamp(now)
+    new_state: dict = {"boards": {}}
+    events: list[dict] = []
+    report: dict = {}
+
+    def event(kind: str, job: dict) -> None:
+        record = {"at": at, "event": kind, "posted_at": job["postedAt"], "first_seen": job["firstSeen"]}
+        events.append(record | {name: job[name] for name in ("id", "company", "title", "location")})
+
+    for board, (status, postings, etag) in zip(boards, results, strict=True):
+        old = state.get("boards", {}).get(board.key)
+        before: dict = (old or {}).get("jobs", {})
+        if postings is None:
+            jobs = before
+        else:
+            jobs = {}
+            for p in postings:
+                known = before.get(f"{board.key}:{p.key}")
+                job = to_job(board, p, known["firstSeen"] if known else at)
+                if job:
+                    jobs[job["id"]] = job
+                    if not known:
+                        # On a board's first crawl every job is merely "found", not newly opened.
+                        event("opened" if old else "found", job)
+            for gone in before.keys() - jobs.keys():
+                event("closed", before[gone])
+        checked = at if status in ("ok", "unchanged") else (old or {}).get("checked", "")
+        # A board first seen while it was failing has no baseline yet.
+        if old or postings is not None:
+            new_state["boards"][board.key] = {
+                "etag": etag,
+                "checked": checked,
+                "baseline": (old or {}).get("baseline", at),
+                "jobs": jobs,
+            }
+        report[board.key] = {"status": status, "open": len(jobs), "checked": checked}
+    return new_state, events, report
+
+
+def age_hours(job: dict, baseline: str, now: datetime) -> float | None:
+    """Age from the board's posting time, else from first sight. Unknown for undated jobs found on the first crawl."""
+    when = job["postedAt"] or (job["firstSeen"] if job["firstSeen"] != baseline else "")
+    if not when:
+        return None
+    return max(0.0, (now - datetime.fromisoformat(when.replace("Z", "+00:00"))).total_seconds() / 3600)
+
+
+def boilerplate(jobs: dict) -> set[str]:
+    """Skills found in most of a company's postings come from its standard text, not from the role."""
+    if len(jobs) < 15:
+        return set()
+    counts = Counter(skill for job in jobs.values() for skill in job["skills"])
+    return {skill for skill, n in counts.items() if n > len(jobs) * 0.5}
+
+
+def write_shards(state: dict, report: dict, out: Path, now: datetime) -> dict:
+    shards: dict[str, list] = {name: [] for name, _ in SHARDS}
+    seen: set = set()
+    for entry in state["boards"].values():
+        common = boilerplate(entry["jobs"])
+        for job in entry["jobs"].values():
+            in_title = set(enrich.skills(job["title"]))
+            job = job | {"skills": [s for s in job["skills"] if s not in common or s in in_title]}
+            age = age_hours(job, entry["baseline"], now)
+            if age is None:
+                continue
+            name = next((n for n, limit in SHARDS if age < limit), None)
+            # The same opening listed twice (or on two boards) is shown once.
+            same = (job["company"].lower(), job["title"].lower(), job["location"].lower())
+            if name and same not in seen:
+                seen.add(same)
+                shards[name].append(job)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, jobs in shards.items():
+        jobs.sort(key=lambda j: (j["postedAt"] or j["firstSeen"], j["id"]), reverse=True)
+        body = json.dumps(jobs, separators=(",", ":")).encode()
+        (out / f"{name}.json.gz").write_bytes(gzip.compress(body, mtime=0))
+    index = {
+        "generatedAt": stamp(now),
+        "shards": {name: len(jobs) for name, jobs in shards.items()},
+        "open": sum(len(e["jobs"]) for e in state["boards"].values()),
+        "checked": {key: r["checked"] for key, r in report.items()},
+        "failed": sorted(k for k, r in report.items() if r["status"] not in ("ok", "unchanged")),
+    }
+    (out / "index.json").write_text(json.dumps(index, separators=(",", ":")))
+    return index
+
+
+def write_history(events: list[dict], path: Path) -> None:
+    """Appends metadata-only events to a Parquet file, one file per day."""
+    if not events:
+        return
+    table = pa.Table.from_pylist(events, schema=HISTORY)
+    if path.exists():
+        table = pa.concat_tables([pq.read_table(path, schema=HISTORY), table])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(table, path, compression="zstd")
+
+
+def run(boards: list[Board], state_dir: Path, out: Path, client: httpx.Client, now: datetime) -> dict:
+    state_file = state_dir / "state.json.gz"
+    state = json.loads(gzip.decompress(state_file.read_bytes())) if state_file.exists() else {}
+    etags = {k: v.get("etag", "") for k, v in state.get("boards", {}).items()}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda b: fetch(client, b, etags.get(b.key, "")), boards))
+    new_state, events, report = merge(state, boards, results, now)
+    if not any(r["status"] in ("ok", "unchanged") for r in report.values()):
+        raise RuntimeError("Every board failed, so the previous feed is left in place.")
+    index = write_shards(new_state, report, out, now)
+    write_history(events, state_dir / f"events-{now:%Y-%m-%d}.parquet")
+    state_dir.mkdir(parents=True, exist_ok=True)
+    state_file.write_bytes(gzip.compress(json.dumps(new_state, separators=(",", ":")).encode()))
+    return {
+        **index,
+        "events": len(events),
+        "errors": {k: r["status"] for k, r in report.items() if k in index["failed"]},
+    }

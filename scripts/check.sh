@@ -15,3 +15,7 @@ uv run --project "$api" ruff check --config "$api/pyproject.toml" "$api" scripts
 uv run --project "$api" ruff format --check --config "$api/pyproject.toml" "$api" scripts
 uv run --directory "$api" pytest -q
 uv run --project "$api" python scripts/check_licences.py python
+uv run --project crawler ruff check --config crawler/pyproject.toml crawler
+uv run --project crawler ruff format --check --config crawler/pyproject.toml crawler
+uv run --directory crawler pytest -q
+uv run --project crawler python scripts/check_licences.py python

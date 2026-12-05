@@ -18,6 +18,11 @@ jobs:
     steps:
       - name: Site
         run: curl --fail --silent --show-error --retry 3 --max-time 30 -o /dev/null "$SITE"
+      - name: Feed is fresh
+        run: |
+          made=$(curl --fail --silent --show-error --retry 3 --max-time 30 "${SITE}data/index.json" | jq -r .generatedAt)
+          age=$(( ($(date -u +%s) - $(date -u -d "$made" +%s)) / 3600 ))
+          echo "feed is $age hours old"; test "$age" -lt 8
       - name: API
         if: env.API != ''
         run: curl --fail --silent --show-error --retry 5 --retry-delay 15 --retry-all-errors --max-time 90 "$API/api/health"
