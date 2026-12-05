@@ -21,6 +21,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: npm ci
       - run: uv sync --project services/api --locked
+      - run: uv sync --project crawler --locked
       - name: Lint, typecheck, test, build, licences
         run: bash scripts/check.sh
       - name: Generated code is up to date

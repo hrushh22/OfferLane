@@ -5,13 +5,15 @@ interview practice.
 
 **Status:** early. You can add resumes (PDF or Word), keep each as a lane, import facts from GitHub, ORCID, BibTeX or a
 LinkedIn export, search them with their sources, and make an encrypted backup, all in the browser.
-The job feed, tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
+A job feed from public company job boards, refreshed hourly, shows what was posted in the last hour to
+the last week. Tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
 
 ## Layout
 | Path | What |
 |---|---|
 | `apps/web` | React, TypeScript and Tailwind web app (GitHub Pages) |
 | `services/api` | FastAPI service (Docker) |
+| `crawler` | Builds the job feed from public job-board APIs; [companies.json](crawler/companies.json) lists the boards |
 | `packages/schema` | JSON Schema, the source for the Zod types and Pydantic models |
 | `docs` | Decision records and deployment notes |
 
@@ -28,6 +30,8 @@ uv run --directory services/api uvicorn app.main:app --reload        # API on :8
 Set `VITE_API_BASE=http://localhost:8000` to connect them, or run the API with `docker compose up`.
 
 ## Check it
+To build a local feed: `uv run --project crawler --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data`.
+
 `bash scripts/check.sh` generates the shared types, then lints, typechecks, tests, builds and checks licences.
 
 ## Quality

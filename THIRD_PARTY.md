@@ -25,7 +25,12 @@ and any model, voice, avatar, font or dataset.
 | Vitest, Testing Library, jsdom, ESLint | Tests and linting | MIT |
 | pytest, Ruff | Tests and linting | MIT |
 | uv (build image) | Python packaging | MIT or Apache-2.0 |
+| HTTPX | Crawler requests | BSD-3-Clause |
+| Apache Arrow (pyarrow) | History log | Apache-2.0 |
 
 The UI components in `apps/web/src/components/ui` follow the conventions of shadcn/ui (MIT).
 
-No models, voices, avatars, fonts or datasets are included yet.
+Job listings come from each company's public job-board API (Greenhouse, Lever, Ashby, SmartRecruiters, Workable,
+Recruitee). The feed keeps facts about each opening and a short extract, and links to the original posting.
+
+No models, voices, avatars or fonts are included yet.

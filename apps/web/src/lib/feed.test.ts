@@ -1,0 +1,42 @@
+// @vitest-environment node
+import { gzipSync } from "node:zlib";
+import type { Job, Lane, VaultItem } from "@offerlane/schema";
+import { describe, expect, it } from "vitest";
+import { ago, filter, loadFeed, rank, windows } from "./feed";
+
+const now = Date.parse("2026-01-10T12:00:00Z");
+const job = (id: string, title: string, hours: number, skills: string[], extra: Partial<Job> = {}): Job => ({
+  id, source: "greenhouse", company: "Acme", title, url: "https://example.test", location: "Austin, TX", remote: false,
+  seniority: "mid", salaryMin: 0, salaryMax: 0, skills, snippet: "", postedAt: new Date(now - hours * 3_600_000).toISOString(),
+  firstSeen: "2026-01-01T00:00:00Z", ...extra,
+});
+const jobs = [job("1", "Sales Lead", 0.5, []), job("2", "Data Engineer", 5, ["SQL", "Spark", "computer vision"]), job("3", "Data Engineer Intern", 30, ["SQL"], { remote: true, seniority: "intern" })];
+
+describe("feed", () => {
+  it("filters by age, remote, career stage and search words", () => {
+    const ids = (...args: Parameters<typeof filter> extends [unknown, infer W, infer F, unknown] ? [W, F] : never) => filter(jobs, args[0], args[1], now).map((j) => j.id);
+    const none = { query: "", remoteOnly: false, earlyCareer: false };
+    expect(ids(windows[0], none)).toEqual(["1"]);
+    expect(ids(windows[1], none)).toEqual(["1", "2"]);
+    expect(ids(windows[3], { ...none, remoteOnly: true, earlyCareer: true })).toEqual(["3"]);
+    expect(ids(windows[3], { ...none, query: "data spark" })).toEqual(["2"]);
+  });
+  it("ranks by the lane's skills and titles, newest first without a lane", () => {
+    expect(rank(jobs, undefined, []).map((r) => r.job.id)).toEqual(["1", "2", "3"]);
+    const lane = { targetTitles: ["Data Engineering", "Data Engineer"] } as Lane;
+    const items = [{ text: "SQL, Spark and computer vision pipelines", title: "" } as VaultItem];
+    const [best] = rank(jobs, lane, items);
+    expect(best).toMatchObject({ job: { id: "2" }, score: 100, matched: ["SQL", "Spark", "computer vision"] });
+  });
+  it("loads packed and unpacked shards", async () => {
+    const fetcher: typeof fetch = async (url) => {
+      const name = String(url);
+      if (name.endsWith("index.json")) return new Response(JSON.stringify({ generatedAt: "2026-01-10T12:00:00Z", open: 1, checked: {} }));
+      return new Response(name.endsWith("h1.json.gz") ? gzipSync(JSON.stringify([jobs[0]])) : JSON.stringify([jobs[1]]));
+    };
+    expect((await loadFeed("/", windows[1], fetcher)).jobs.map((j) => j.id)).toEqual(["1", "2"]);
+  });
+  it("words ages", () => {
+    expect([ago(now - 120_000, now), ago(now - 7_200_000, now), ago(now - 5 * 86_400_000, now)]).toEqual(["2 min ago", "2 h ago", "5 days ago"]);
+  });
+});

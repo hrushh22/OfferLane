@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Job",
+  "description": "One open job in a feed shard.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "source", "company", "title", "url", "location", "remote", "seniority", "salaryMin", "salaryMax", "skills", "snippet", "postedAt", "firstSeen"],
+  "properties": {
+    "id": { "type": "string" },
+    "source": { "type": "string" },
+    "company": { "type": "string" },
+    "title": { "type": "string" },
+    "url": { "type": "string" },
+    "location": { "type": "string" },
+    "remote": { "type": "boolean" },
+    "seniority": { "type": "string", "enum": ["intern", "new-grad", "junior", "mid", "senior", "staff", "manager"] },
+    "salaryMin": { "type": "integer", "minimum": 0, "description": "US dollars a year; 0 if not stated." },
+    "salaryMax": { "type": "integer", "minimum": 0 },
+    "skills": { "type": "array", "items": { "type": "string" } },
+    "snippet": { "type": "string" },
+    "postedAt": { "type": "string", "description": "ISO time the board reports; empty if it reports none." },
+    "firstSeen": { "type": "string", "description": "ISO time this crawler first saw the job." }
+  }
+}
