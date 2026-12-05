@@ -40,7 +40,7 @@ jobs:
             fi
           done
       - name: Crawl job boards
-        run: uv run --project crawler --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data
+        run: uv run --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data
         env:
           CRAWLER_USER_AGENT: OfferLane-feed/0.1 (+https://github.com/${{ github.repository }})
       - run: npm ci

@@ -30,7 +30,7 @@ uv run --directory services/api uvicorn app.main:app --reload        # API on :8
 Set `VITE_API_BASE=http://localhost:8000` to connect them, or run the API with `docker compose up`.
 
 ## Check it
-To build a local feed: `uv run --project crawler --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data`.
+To build a local feed: `uv run --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data`.
 
 `bash scripts/check.sh` generates the shared types, then lints, typechecks, tests, builds and checks licences.
 
