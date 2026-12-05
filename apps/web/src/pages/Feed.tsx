@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { ago, filter, loadFeed, postedTime, rank, windows, type Window } from "../lib/feed";
+import { ALL_LANES, ago, filter, loadFeed, postedTime, rank, windows, type Window } from "../lib/feed";
 import type { Vault } from "../lib/vault/db";
 
 const chip = "rounded-full border border-line px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-accent-text";
@@ -19,8 +19,10 @@ export function Feed({ vault }: { vault: Vault }) {
   const [feed, setFeed] = useState<{ window: Window; data?: Awaited<ReturnType<typeof loadFeed>>; error?: string; at: number }>();
 
   const lanes = useLiveQuery(() => vault.lanes.orderBy("name").toArray(), [vault]);
-  const lane = lanes?.find((l) => l.id === laneId);
-  const items = useLiveQuery(async () => (lane ? (await vault.items.bulkGet(lane.itemIds)).filter((i) => i !== undefined) : []), [vault, lane]);
+  const facts = useLiveQuery(async () => {
+    const all = await vault.lanes.toArray();
+    return Promise.all(all.map(async (lane) => ({ lane, items: (await vault.items.bulkGet(lane.itemIds)).filter((i) => i !== undefined) })));
+  }, [vault]);
 
   useEffect(() => {
     let live = true;
@@ -34,8 +36,8 @@ export function Feed({ vault }: { vault: Vault }) {
 
   const loading = feed?.window !== window_;
   const results = useMemo(
-    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, earlyCareer }, feed.at), lane, items ?? []) : []),
-    [feed, window_, query, remoteOnly, earlyCareer, lane, items],
+    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, earlyCareer }, feed.at), facts ?? [], laneId) : []),
+    [feed, window_, query, remoteOnly, earlyCareer, facts, laneId],
   );
 
   return (
@@ -51,6 +53,7 @@ export function Feed({ vault }: { vault: Vault }) {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <select className={field} aria-label="Lane" value={laneId} onChange={(e) => setLaneId(e.target.value)}>
             <option value="">No lane: newest first</option>
+            {lanes && lanes.length > 1 && <option value={ALL_LANES}>All lanes: best fit for each job</option>}
             {lanes?.map((l) => (
               <option key={l.id} value={l.id}>{l.name}</option>
             ))}
@@ -68,11 +71,11 @@ export function Feed({ vault }: { vault: Vault }) {
             ? "Loading jobs…"
             : (feed.error ?? `${results.length} jobs. Feed updated ${ago(Date.parse(feed.data!.index.generatedAt), feed.at)}, ${feed.data!.index.open.toLocaleString("en-US")} openings tracked.`)}
         </p>
-        {lane && <p className="text-xs text-muted">The score counts shared skills and title words. Better matching is being built.</p>}
+        {laneId && <p className="text-xs text-muted">The score counts shared skills and title words. Better matching is being built.</p>}
       </Card>
       <ul className="space-y-3">
         {!loading &&
-          results.slice(0, limit).map(({ job, score, matched }) => {
+          results.slice(0, limit).map(({ job, fit, better }) => {
             const checked = feed.data?.index.checked[job.id.split(":").slice(0, 2).join(":")];
             return (
               <li key={job.id}>
@@ -84,16 +87,26 @@ export function Feed({ vault }: { vault: Vault }) {
                       </h3>
                       <p className="text-sm text-muted">{[job.company, job.location].filter(Boolean).join(" · ")}</p>
                     </div>
-                    {lane && <Badge tone={score >= 60 ? "good" : "neutral"}>{score} match</Badge>}
+                    {fit && (
+                      <Badge tone={fit.score >= 60 ? "good" : "neutral"}>
+                        {fit.score} match{laneId === ALL_LANES && ` · ${fit.lane.name}`}
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {job.remote && <Badge>Remote</Badge>}
                     <Badge>{job.seniority}</Badge>
                     {job.salaryMax > 0 && <Badge>${Math.round(job.salaryMin / 1000)}K–${Math.round(job.salaryMax / 1000)}K</Badge>}
                     {job.skills.slice(0, 8).map((s) => (
-                      <Badge key={s} tone={matched.includes(s) ? "good" : "neutral"}>{s}</Badge>
+                      <Badge key={s} tone={fit?.matched.includes(s) ? "good" : "neutral"}>{s}</Badge>
                     ))}
                   </div>
+                  {fit && fit.missing.length > 0 && <p className="text-xs text-muted">Not in this lane: {fit.missing.slice(0, 6).join(", ")}</p>}
+                  {better && (
+                    <button type="button" className="text-xs text-accent underline" onClick={() => setLaneId(better.lane.id)}>
+                      {better.lane.name} lane fits better: {better.score} against {fit?.score}
+                    </button>
+                  )}
                   <p className="text-xs text-muted">
                     {job.postedAt ? "Posted" : "First seen"} {ago(postedTime(job), feed.at)}
                     {checked ? ` · still open, checked ${ago(Date.parse(checked), feed.at)}` : ""}
