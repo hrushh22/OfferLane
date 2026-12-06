@@ -17,6 +17,7 @@
     "salaryMin": { "type": "integer", "minimum": 0, "description": "US dollars a year; 0 if not stated." },
     "salaryMax": { "type": "integer", "minimum": 0 },
     "skills": { "type": "array", "items": { "type": "string" } },
+    "visa": { "type": "string", "enum": ["", "restricted", "no", "offered"], "description": "What the ad's wording says about work permission; empty if nothing was recognised." },
     "snippet": { "type": "string" },
     "postedAt": { "type": "string", "description": "ISO time the board reports; empty if it reports none." },
     "firstSeen": { "type": "string", "description": "ISO time this crawler first saw the job." }

@@ -13,12 +13,15 @@ import { useMeaning } from "./useMeaning";
 const chip = "rounded-full border border-line px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-accent-text";
 const field = "rounded-lg border border-line bg-bg px-3 py-2 text-sm";
 
+const visaWords = { restricted: "Citizenship or clearance rule", no: "No visa sponsorship", offered: "Visa sponsorship mentioned" };
+
 export function Feed({ vault }: { vault: Vault }) {
   const [window_, setWindow] = useState<Window>(windows[1]);
   const [laneId, setLaneId] = useState("");
   const [query, setQuery] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [earlyCareer, setEarlyCareer] = useState(false);
+  const [needsSponsorship, setNeedsSponsorship] = useState(false);
   const [limit, setLimit] = useState(30);
   const [labelling, setLabelling] = useState(false);
   const [feed, setFeed] = useState<{ window: Window; data?: Awaited<ReturnType<typeof loadFeed>>; error?: string; at: number }>();
@@ -79,12 +82,12 @@ export function Feed({ vault }: { vault: Vault }) {
 
   const loading = feed?.window !== window_;
   const results = useMemo(
-    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, earlyCareer }, feed.at), facts ?? [], laneId, {
+    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, earlyCareer, needsSponsorship }, feed.at), facts ?? [], laneId, {
       jobVectors: meaning.on ? jobVectors : undefined,
       laneVectors: meaning.vectors,
       weights,
     }) : []),
-    [feed, window_, query, remoteOnly, earlyCareer, facts, laneId, meaning.on, meaning.vectors, jobVectors, weights],
+    [feed, window_, query, remoteOnly, earlyCareer, needsSponsorship, facts, laneId, meaning.on, meaning.vectors, jobVectors, weights],
   );
 
   return (
@@ -111,6 +114,9 @@ export function Feed({ vault }: { vault: Vault }) {
           </label>
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={earlyCareer} onChange={(e) => setEarlyCareer(e.target.checked)} /> Early career
+          </label>
+          <label className="flex items-center gap-1.5" title="Hides ads whose wording rules out sponsorship or asks for citizenship or a clearance">
+            <input type="checkbox" checked={needsSponsorship} onChange={(e) => setNeedsSponsorship(e.target.checked)} /> I need visa sponsorship
           </label>
         </div>
         <p role="status" className="text-sm text-muted">
@@ -161,6 +167,7 @@ export function Feed({ vault }: { vault: Vault }) {
                   <div className="flex flex-wrap gap-1.5">
                     {job.remote && <Badge>Remote</Badge>}
                     <Badge>{job.seniority}</Badge>
+                    {job.visa && <Badge tone={job.visa === "offered" ? "good" : "neutral"}>{visaWords[job.visa]}</Badge>}
                     {job.salaryMax > 0 && <Badge>${Math.round(job.salaryMin / 1000)}K–${Math.round(job.salaryMax / 1000)}K</Badge>}
                     {job.skills.slice(0, 8).map((s) => (
                       <Badge key={s} tone={fit?.matched.includes(s) ? "good" : "neutral"}>{s}</Badge>

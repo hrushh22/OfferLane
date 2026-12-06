@@ -47,7 +47,7 @@ def test_shards_by_age_and_matches_the_shared_schema(tmp_path):
     assert index["open"] == 3  # the Berlin job is out of scope; the old one is open but older than a week
     job = shard(tmp_path / "out", "h48")[0]
     schema = json.loads(open(SCHEMA).read())
-    assert set(job) == set(schema["required"])
+    assert set(schema["required"]) <= set(job) <= set(schema["properties"])
     assert (job["seniority"], job["salaryMin"], job["salaryMax"]) == ("senior", 120000, 150000)
     assert job["skills"] == ["Python", "Kubernetes"]
 
@@ -163,3 +163,19 @@ def test_a_company_introduction_does_not_count_as_the_role():
         common,
     )
     assert job["skills"] == ["SQL"] and job["snippet"] == "You write SQL."
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Applicants must be a U.S. citizen.", "restricted"),
+        ("Ability to obtain and maintain a U.S. Secret security clearance.", "restricted"),
+        ("We are unable to sponsor visas for this role.", "no"),
+        ("You can work in the US without the need for current or future sponsorship.", "no"),
+        ("We do sponsor visas! We can't sponsor every role.", "offered"),
+        ("Visa sponsorship is available.", "offered"),
+        ("Our team sponsors a robotics club. We cannot wait to meet you.", ""),
+    ],
+)
+def test_work_permission_comes_from_clear_wording_only(text, expected):
+    assert enrich.visa(text) == expected
