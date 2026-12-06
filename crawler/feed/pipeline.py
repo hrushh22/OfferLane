@@ -2,8 +2,10 @@
 
 import gzip
 import json
+import re
 import time
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -15,6 +17,9 @@ import pyarrow.parquet as pq
 
 from feed import enrich
 from feed.connectors import CONNECTORS, Posting
+
+# Raise this when the way jobs are read changes, so that unchanged boards are read again.
+RULES = 2
 
 # Shard name -> upper age limit in hours. A job sits in the first shard whose limit it is under.
 SHARDS = (("h1", 1), ("h24", 24), ("h48", 48), ("d7", 168))
@@ -38,11 +43,24 @@ def stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def to_job(board: Board, p: Posting, first_seen: str) -> dict | None:
+def sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s]
+
+
+def repeated(texts: list[str]) -> frozenset[str]:
+    """Sentences that a company puts in many of its ads: they describe the company, not the role."""
+    if len(texts) < 8:
+        return frozenset()
+    counts = Counter(s for text in texts for s in set(sentences(text)) if len(s) >= 30)
+    return frozenset(s for s, n in counts.items() if n >= max(4, len(texts) * 0.25))
+
+
+def to_job(board: Board, p: Posting, first_seen: str, common: frozenset[str] = frozenset()) -> dict | None:
     if not enrich.in_scope(p.location, p.remote):
         return None
     text = enrich.plain(p.text)
     low, high = p.salary if p.salary != (0, 0) else enrich.salary(text)
+    role = " ".join(s for s in sentences(text) if s not in common)
     return {
         "id": f"{board.key}:{p.key}",
         "source": board.source,
@@ -54,9 +72,9 @@ def to_job(board: Board, p: Posting, first_seen: str) -> dict | None:
         "seniority": enrich.seniority(p.title.strip()),
         "salaryMin": low,
         "salaryMax": high,
-        "skills": enrich.skills(f"{p.title} {text}"),
+        "skills": enrich.skills(f"{p.title} {role}"),
         # A short extract only: the full description stays on the company's own page.
-        "snippet": text[:280],
+        "snippet": (role or text)[:280],
         "postedAt": p.posted_at,
         "firstSeen": first_seen,
     }
@@ -86,7 +104,7 @@ def fetch(client: httpx.Client, board: Board, etag: str) -> tuple[str, list[Post
 def merge(state: dict, boards: list[Board], results: list, now: datetime) -> tuple[dict, list[dict], dict]:
     """New state, history events and a per-board report. A board that failed keeps its previous jobs."""
     at = stamp(now)
-    new_state: dict = {"boards": {}}
+    new_state: dict = {"rules": RULES, "boards": {}}
     events: list[dict] = []
     report: dict = {}
 
@@ -101,9 +119,10 @@ def merge(state: dict, boards: list[Board], results: list, now: datetime) -> tup
             jobs = before
         else:
             jobs = {}
+            common = repeated([enrich.plain(p.text) for p in postings])
             for p in postings:
                 known = before.get(f"{board.key}:{p.key}")
-                job = to_job(board, p, known["firstSeen"] if known else at)
+                job = to_job(board, p, known["firstSeen"] if known else at, common)
                 if job:
                     jobs[job["id"]] = job
                     if not known:
@@ -140,7 +159,11 @@ def boilerplate(jobs: dict) -> set[str]:
     return {skill for skill, n in counts.items() if n > len(jobs) * 0.5}
 
 
-def write_shards(state: dict, report: dict, out: Path, now: datetime) -> dict:
+# Turns jobs into one vector each, in order, as raw int8 bytes.
+Embed = Callable[[list[dict]], bytes]
+
+
+def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Embed | None = None) -> dict:
     shards: dict[str, list] = {name: [] for name, _ in SHARDS}
     seen: set = set()
     for entry in state["boards"].values():
@@ -162,11 +185,20 @@ def write_shards(state: dict, report: dict, out: Path, now: datetime) -> dict:
         jobs.sort(key=lambda j: (j["postedAt"] or j["firstSeen"], j["id"]), reverse=True)
         body = json.dumps(jobs, separators=(",", ":")).encode()
         (out / f"{name}.json.gz").write_bytes(gzip.compress(body, mtime=0))
+    vectors = False
+    if embed:
+        try:
+            for name, jobs in shards.items():
+                (out / f"{name}.vec").write_bytes(embed(jobs))
+            vectors = True
+        except Exception as error:  # the feed is still useful without them
+            print(f"No job vectors this run: {type(error).__name__}: {error}")
     index = {
         "generatedAt": stamp(now),
         "shards": {name: len(jobs) for name, jobs in shards.items()},
         "open": sum(len(e["jobs"]) for e in state["boards"].values()),
         "checked": {key: r["checked"] for key, r in report.items()},
+        "vectors": vectors,
         "failed": sorted(k for k, r in report.items() if r["status"] not in ("ok", "unchanged")),
     }
     (out / "index.json").write_text(json.dumps(index, separators=(",", ":")))
@@ -184,16 +216,19 @@ def write_history(events: list[dict], path: Path) -> None:
     pq.write_table(table, path, compression="zstd")
 
 
-def run(boards: list[Board], state_dir: Path, out: Path, client: httpx.Client, now: datetime) -> dict:
+def run(
+    boards: list[Board], state_dir: Path, out: Path, client: httpx.Client, now: datetime, embed: Embed | None = None
+) -> dict:
     state_file = state_dir / "state.json.gz"
     state = json.loads(gzip.decompress(state_file.read_bytes())) if state_file.exists() else {}
-    etags = {k: v.get("etag", "") for k, v in state.get("boards", {}).items()}
+    current = state.get("rules") == RULES
+    etags = {k: v.get("etag", "") for k, v in state.get("boards", {}).items()} if current else {}
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(lambda b: fetch(client, b, etags.get(b.key, "")), boards))
     new_state, events, report = merge(state, boards, results, now)
     if not any(r["status"] in ("ok", "unchanged") for r in report.values()):
         raise RuntimeError("Every board failed, so the previous feed is left in place.")
-    index = write_shards(new_state, report, out, now)
+    index = write_shards(new_state, report, out, now, embed)
     write_history(events, state_dir / f"events-{now:%Y-%m-%d}.parquet")
     state_dir.mkdir(parents=True, exist_ok=True)
     state_file.write_bytes(gzip.compress(json.dumps(new_state, separators=(",", ":")).encode()))

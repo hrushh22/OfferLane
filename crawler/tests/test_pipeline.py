@@ -7,8 +7,8 @@ import pyarrow.parquet as pq
 import pytest
 
 from feed import enrich
-from feed.connectors import CONNECTORS, iso
-from feed.pipeline import Board, run
+from feed.connectors import CONNECTORS, Posting, iso
+from feed.pipeline import Board, repeated, run, to_job, write_shards
 
 NOW = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
 BOARD = Board("greenhouse", "acme", "Acme")
@@ -124,3 +124,42 @@ def test_rules():
     assert enrich.in_scope("Remote", True) and enrich.in_scope("Palo Alto, CA", False)
     assert not enrich.in_scope("Remote - India", True) and not enrich.in_scope("Toronto, Canada", False)
     assert iso("nonsense") == ""
+
+
+def test_vectors_follow_the_shard_order_and_a_failure_keeps_the_feed(tmp_path):
+    state = {"boards": {"b": {"baseline": "2026-01-01T00:00:00Z", "jobs": {}}}}
+    for n, hour in enumerate(("10", "11")):
+        state["boards"]["b"]["jobs"][str(n)] = {
+            "id": str(n),
+            "company": "Acme",
+            "title": f"Engineer {n}",
+            "location": "Remote",
+            "skills": [],
+            "postedAt": f"2026-12-04T{hour}:00:00Z",
+            "firstSeen": "2026-12-04T11:00:00Z",
+        }
+    now = datetime(2026, 12, 4, 12, 30, tzinfo=UTC)
+
+    index = write_shards(state, {}, tmp_path, now, lambda jobs: "".join(j["id"] for j in jobs).encode())
+    assert index["vectors"] is True
+    assert (tmp_path / "h24.vec").read_bytes() == b"10"
+
+    def broken(jobs):
+        raise OSError("no model")
+
+    index = write_shards(state, {}, tmp_path, now, broken)
+    assert index["vectors"] is False and index["shards"]["h24"] == 2
+
+
+def test_a_company_introduction_does_not_count_as_the_role():
+    intro = "We are the leading maker of computer vision systems in Python."
+    texts = [f"{intro} This role sells to region {n}." for n in range(10)]
+    common = repeated(texts)
+    assert common == {intro} and repeated(texts[:3]) == frozenset()
+    job = to_job(
+        BOARD,
+        Posting("1", "Sales Engineer", "u", "Austin, TX", False, "", f"{intro} You write SQL.", (0, 0)),
+        "now",
+        common,
+    )
+    assert job["skills"] == ["SQL"] and job["snippet"] == "You write SQL."

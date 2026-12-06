@@ -2,7 +2,7 @@
 import { gzipSync } from "node:zlib";
 import type { Job, Lane, VaultItem } from "@offerlane/schema";
 import { describe, expect, it } from "vitest";
-import { ago, filter, loadFeed, rank, windows } from "./feed";
+import { ago, filter, loadFeed, loadVectors, rank, windows } from "./feed";
 
 const now = Date.parse("2026-01-10T12:00:00Z");
 const job = (id: string, title: string, hours: number, skills: string[], extra: Partial<Job> = {}): Job => ({
@@ -22,10 +22,11 @@ describe("feed", () => {
     expect(ids(windows[3], { ...none, query: "data spark" })).toEqual(["2"]);
   });
   it("ranks by the chosen lane, finds the best lane and points out a better one", () => {
-    const facts = (id: string, title: string, text: string) => ({ lane: { id, name: id, targetTitles: [title] } as Lane, items: [{ text, title: "" } as VaultItem] });
+    const facts = (id: string, title: string, text: string) => ({ lane: { id, name: id, targetTitles: [title] } as Lane, items: [{ kind: "project", text, title: "" } as VaultItem] });
     const lanes = [facts("data", "Data Engineer", "SQL, Spark and computer vision pipelines"), facts("sales", "Sales Lead", "Closed deals")];
     expect(rank(jobs, lanes, "").map((r) => [r.job.id, r.fit])).toEqual([["1", undefined], ["2", undefined], ["3", undefined]]);
-    expect(rank(jobs, lanes, "data")[0]).toMatchObject({ job: { id: "2" }, fit: { score: 100, missing: [] } });
+    expect(rank(jobs, lanes, "data")[0]).toMatchObject({ job: { id: "2" }, fit: { missing: [] } });
+    expect(rank(jobs, lanes, "data")[0].fit!.score).toBeGreaterThan(90);
     expect(rank(jobs, lanes, "data").find((r) => r.job.id === "1")?.better?.lane.id).toBe("sales");
     expect(rank(jobs, lanes, "all").map((r) => [r.job.id, r.fit?.lane.id])).toEqual([["2", "data"], ["3", "data"], ["1", "sales"]]);
     expect(rank(jobs, lanes, "sales").find((r) => r.job.id === "2")?.fit?.missing).toEqual(["SQL", "Spark", "computer vision"]);
@@ -37,6 +38,10 @@ describe("feed", () => {
       return new Response(name.endsWith("h1.json.gz") ? gzipSync(JSON.stringify([jobs[0]])) : JSON.stringify([jobs[1]]));
     };
     expect((await loadFeed("/", windows[1], fetcher)).jobs.map((j) => j.id)).toEqual(["1", "2"]);
+  });
+  it("lines job vectors up with their shard and skips a file that doesn't fit", async () => {
+    const fetcher: typeof fetch = async (url) => new Response(new Uint8Array(String(url).endsWith("h1.vec") ? 384 : 5));
+    expect([...(await loadVectors("/", windows[1], [[jobs[0]], [jobs[1]]], fetcher)).keys()]).toEqual(["1"]);
   });
   it("words ages", () => {
     expect([ago(now - 120_000, now), ago(now - 7_200_000, now), ago(now - 5 * 86_400_000, now)]).toEqual(["2 min ago", "2 h ago", "5 days ago"]);

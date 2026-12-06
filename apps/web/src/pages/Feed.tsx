@@ -3,8 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { ALL_LANES, ago, filter, loadFeed, postedTime, rank, windows, type Window } from "../lib/feed";
+import { ALL_LANES, ago, filter, loadFeed, loadVectors, postedTime, rank, windows, type Fit, type Window } from "../lib/feed";
+import { learnWeights } from "../lib/match/learn";
 import type { Vault } from "../lib/vault/db";
+import type { Job } from "@offerlane/schema";
+import { useMeaning } from "./useMeaning";
 
 const chip = "rounded-full border border-line px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-accent-text";
 const field = "rounded-lg border border-line bg-bg px-3 py-2 text-sm";
@@ -34,10 +37,52 @@ export function Feed({ vault }: { vault: Vault }) {
     };
   }, [window_]);
 
+  const labels = useLiveQuery(() => vault.labels.toArray(), [vault]);
+  const weights = useMemo(() => {
+    const learned = new Map<string, number[]>();
+    for (const id of new Set(labels?.map((l) => l.laneId))) {
+      const w = learnWeights(labels!.filter((l) => l.laneId === id));
+      if (w) learned.set(id, w);
+    }
+    return learned;
+  }, [labels]);
+  const answers = useMemo(() => new Map(labels?.map((l) => [l.key, l.good])), [labels]);
+
+  const meaning = useMeaning(facts);
+  const [jobVectors, setJobVectors] = useState<Map<string, Int8Array>>();
+  useEffect(() => {
+    if (!meaning.on || !feed?.data?.index.vectors) return;
+    let live = true;
+    loadVectors(import.meta.env.BASE_URL, feed.window, feed.data.shards)
+      .then((v) => live && setJobVectors(v))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [meaning.on, feed]);
+
+  async function answer(job: Job, fit: Fit, good: boolean) {
+    const key = `${fit.lane.id}|${job.id}`;
+    if (answers.get(key) === good) return vault.labels.delete(key);
+    await vault.labels.put({ key, laneId: fit.lane.id, jobId: job.id, title: job.title, company: job.company, features: fit.features, good, at: new Date().toISOString() });
+  }
+
+  function exportAnswers() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(labels, null, 2)], { type: "application/json" }));
+    link.download = "offerlane-answers.json";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
   const loading = feed?.window !== window_;
   const results = useMemo(
-    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, earlyCareer }, feed.at), facts ?? [], laneId) : []),
-    [feed, window_, query, remoteOnly, earlyCareer, facts, laneId],
+    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, earlyCareer }, feed.at), facts ?? [], laneId, {
+      jobVectors: meaning.on ? jobVectors : undefined,
+      laneVectors: meaning.vectors,
+      weights,
+    }) : []),
+    [feed, window_, query, remoteOnly, earlyCareer, facts, laneId, meaning.on, meaning.vectors, jobVectors, weights],
   );
 
   return (
@@ -71,7 +116,19 @@ export function Feed({ vault }: { vault: Vault }) {
             ? "Loading jobs…"
             : (feed.error ?? `${results.length} jobs. Feed updated ${ago(Date.parse(feed.data!.index.generatedAt), feed.at)}, ${feed.data!.index.open.toLocaleString("en-US")} openings tracked.`)}
         </p>
-        {laneId && <p className="text-xs text-muted">The score counts shared skills and title words. Better matching is being built.</p>}
+        {laneId && (
+          <div className="space-y-2 text-xs text-muted">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={meaning.on} onChange={(e) => meaning.toggle(e.target.checked)} />
+              Meaning match: runs a small model in your browser (about 45 MB, downloaded once). Your resume stays on this device.
+            </label>
+            {meaning.working && <p>Reading your lanes…</p>}
+            {meaning.error && <p>{meaning.error}</p>}
+            {meaning.on && !loading && !feed.data?.index.vectors && <p>This feed has no job vectors yet, so meaning isn't counted.</p>}
+            <p>Mark jobs as a good fit or not. After a few of each, a lane learns which parts of the score matter to you.</p>
+            {!!labels?.length && <Button onClick={exportAnswers}>Export {labels.length} answers</Button>}
+          </div>
+        )}
       </Card>
       <ul className="space-y-3">
         {!loading &&
@@ -106,6 +163,26 @@ export function Feed({ vault }: { vault: Vault }) {
                     <button type="button" className="text-xs text-accent underline" onClick={() => setLaneId(better.lane.id)}>
                       {better.lane.name} lane fits better: {better.score} against {fit?.score}
                     </button>
+                  )}
+                  {fit && (
+                    <div className="flex flex-wrap items-start gap-2 text-xs">
+                      {([["Good fit", true], ["Not for me", false]] as const).map(([text, good]) => (
+                        <button key={text} type="button" className={`${chip} text-xs`} aria-pressed={answers.get(`${fit.lane.id}|${job.id}`) === good} onClick={() => answer(job, fit, good)}>
+                          {text}
+                        </button>
+                      ))}
+                      <details className="py-1 text-muted">
+                        <summary className="cursor-pointer">Why {fit.score}?</summary>
+                        <ul>
+                          {fit.parts.map((p) => (
+                            <li key={p.name}>
+                              {p.name}: {Math.round(p.points)} of {Math.round(p.max)}
+                            </li>
+                          ))}
+                        </ul>
+                        {weights.has(fit.lane.id) && <p>Weights adjusted from your answers.</p>}
+                      </details>
+                    </div>
                   )}
                   <p className="text-xs text-muted">
                     {job.postedAt ? "Posted" : "First seen"} {ago(postedTime(job), feed.at)}

@@ -1,6 +1,7 @@
 import { jobSchema, type Job, type Lane, type VaultItem } from "@offerlane/schema";
 import { z } from "zod";
-import { tokens } from "./search/bm25";
+import { breakdown, cosine, meaningValue, total, type Part } from "./match/score";
+import { bm25, tokens } from "./search/bm25";
 
 export const windows = [
   { id: "1h", label: "1 hour", hours: 1, shards: ["h1"] },
@@ -10,7 +11,7 @@ export const windows = [
 ] as const;
 export type Window = (typeof windows)[number];
 
-const indexSchema = z.object({ generatedAt: z.string(), open: z.number(), checked: z.record(z.string(), z.string()) });
+const indexSchema = z.object({ generatedAt: z.string(), open: z.number(), checked: z.record(z.string(), z.string()), vectors: z.boolean().optional() });
 export type FeedIndex = z.infer<typeof indexSchema>;
 
 async function read(url: string, fetcher: typeof fetch): Promise<unknown> {
@@ -25,7 +26,24 @@ async function read(url: string, fetcher: typeof fetch): Promise<unknown> {
 export async function loadFeed(base: string, window: Window, fetcher: typeof fetch = fetch) {
   const index = indexSchema.parse(await read(`${base}data/index.json`, fetcher));
   const shards = await Promise.all(window.shards.map(async (s) => z.array(jobSchema).parse(await read(`${base}data/${s}.json.gz`, fetcher))));
-  return { index, jobs: shards.flat() };
+  return { index, shards, jobs: shards.flat() };
+}
+
+const DIMENSIONS = 384;
+
+/** The crawler's job vectors, by job id. A shard whose file doesn't line up with its jobs is skipped. */
+export async function loadVectors(base: string, window: Window, shards: Job[][], fetcher: typeof fetch = fetch) {
+  const vectors = new Map<string, Int8Array>();
+  await Promise.all(
+    window.shards.map(async (name, s) => {
+      const res = await fetcher(`${base}data/${name}.vec`, { cache: "no-cache" });
+      if (!res.ok) return;
+      const bytes = new Int8Array(await res.arrayBuffer());
+      if (bytes.length !== shards[s].length * DIMENSIONS) return;
+      shards[s].forEach((job, i) => vectors.set(job.id, bytes.subarray(i * DIMENSIONS, (i + 1) * DIMENSIONS)));
+    }),
+  );
+  return vectors;
 }
 
 export const postedTime = (job: Job) => Date.parse(job.postedAt || job.firstSeen);
@@ -45,6 +63,8 @@ export interface LaneFacts {
 export interface Fit {
   lane: Lane;
   score: number;
+  parts: Part[];
+  features: (number | null)[]; // what the score counted, kept with your answers for learning
   matched: string[];
   missing: string[];
 }
@@ -55,32 +75,51 @@ export interface Ranked {
   better?: Fit; // another lane that fits clearly better than the chosen one
 }
 
+export interface Extras {
+  jobVectors?: Map<string, Int8Array>;
+  laneVectors?: Map<string, Float32Array>;
+  weights?: Map<string, number[]>; // learned per lane
+}
+
 export const ALL_LANES = "all";
 const CLEARLY = 15;
 
-const prepare = ({ lane, items }: LaneFacts) => ({
-  lane,
-  text: ` ${items.map((i) => tokens(`${i.text} ${i.title}`).join(" ")).join(" ")} `,
-  titles: new Set(tokens(lane.targetTitles.join(" ")).filter((t) => t.length > 1 && t !== "and")),
-});
+function prepare({ lane, items }: LaneFacts, docs: string[][]) {
+  const wanted = [...lane.targetTitles ?? [], ...items.filter((i) => i.kind === "skill").map((i) => i.text)].join(" ");
+  return {
+    lane,
+    text: ` ${items.map((i) => tokens(`${i.text} ${i.title}`).join(" ")).join(" ")} `,
+    titles: new Set(tokens(lane.targetTitles.join(" ")).filter((t) => t.length > 1 && t !== "and")),
+    keywords: bm25(docs, wanted),
+  };
+}
 
-function fit(job: Job, facts: ReturnType<typeof prepare>): Fit {
+function fit(job: Job, index: number, facts: ReturnType<typeof prepare>, extras: Extras): Fit {
   const has = (skill: string) => facts.text.includes(` ${tokens(skill).join(" ")} `);
   const matched = job.skills.filter(has);
   const shared = tokens(job.title).filter((t) => facts.titles.has(t)).length;
-  const coverage = job.skills.length ? matched.length / Math.max(3, job.skills.length) : 0;
-  return { lane: facts.lane, matched, missing: job.skills.filter((s) => !has(s)), score: Math.round(60 * coverage + 40 * Math.min(1, shared / 2)) };
+  const jobVector = extras.jobVectors?.get(job.id);
+  const laneVector = extras.laneVectors?.get(facts.lane.id);
+  const features = [
+    job.skills.length ? matched.length / Math.max(3, job.skills.length) : 0,
+    Math.min(1, shared / 2),
+    Math.min(1, facts.keywords.scores[index] / (facts.keywords.full || 1)),
+    jobVector && laneVector ? meaningValue(cosine(jobVector, laneVector)) : null,
+  ];
+  const list = breakdown(features, extras.weights?.get(facts.lane.id));
+  return { lane: facts.lane, matched, missing: job.skills.filter((s) => !has(s)), parts: list, features, score: total(list) };
 }
 
 /**
- * A first, simple match: shared skills and title words. It says what it counted, and nothing more.
+ * Scores each job against the lanes from shared skills, title words, keywords and, when switched on, meaning.
  * Jobs that score the same stay in newest-first order.
  */
-export function rank(jobs: Job[], lanes: LaneFacts[], chosen: string): Ranked[] {
-  const prepared = chosen ? lanes.map(prepare) : [];
+export function rank(jobs: Job[], lanes: LaneFacts[], chosen: string, extras: Extras = {}): Ranked[] {
+  const docs = chosen ? jobs.map((j) => tokens(`${j.title} ${j.skills.join(" ")} ${j.snippet}`)) : [];
+  const prepared = chosen ? lanes.map((l) => prepare(l, docs)) : [];
   return jobs
-    .map((job): Ranked => {
-      const fits = prepared.map((p) => fit(job, p));
+    .map((job, i): Ranked => {
+      const fits = prepared.map((p) => fit(job, i, p, extras));
       const best = fits.reduce<Fit | undefined>((top, f) => (!top || f.score > top.score ? f : top), undefined);
       if (chosen === ALL_LANES) return { job, fit: best };
       const own = fits.find((f) => f.lane.id === chosen);

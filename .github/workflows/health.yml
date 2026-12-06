@@ -32,3 +32,8 @@ jobs:
           if [ -z "$(gh issue list --state open --search 'Health check failed in:title' --json number --jq '.[].number')" ]; then
             gh issue create --title "Health check failed" --body "See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
+      - name: Close the issue once healthy
+        if: success()
+        run: |
+          gh issue list --state open --search 'Health check failed in:title' --json number --jq '.[].number' |
+            xargs -r -I{} gh issue close {} --comment "Healthy again: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

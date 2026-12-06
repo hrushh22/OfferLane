@@ -3,8 +3,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # Hourly crawl, then a fresh deploy. GitHub may start scheduled runs late.
-    - cron: "7 * * * *"
+    # Crawl, then a fresh deploy.
+    - cron: "13,43 * * * *" # GitHub delays or drops many scheduled runs, so ask twice an hour
   workflow_dispatch:
 permissions:
   contents: write # the crawl state and history log are kept as release assets
@@ -39,8 +39,12 @@ jobs:
               gh release download feed-data --dir .feed --pattern "$asset"
             fi
           done
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: embedding-model-${{ hashFiles('crawler/feed/embed.py') }}
       - name: Crawl job boards
-        run: uv run --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data
+        run: uv run --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data --models ../.models
         env:
           CRAWLER_USER_AGENT: OfferLane-feed/0.1 (+https://github.com/${{ github.repository }})
       - run: npm ci

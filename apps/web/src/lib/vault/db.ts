@@ -6,13 +6,27 @@ export interface ResumeDocument {
   lines: string[];
 }
 
+/** Your answer on one job for one lane. */
+export interface Label {
+  key: string; // lane id and job id
+  laneId: string;
+  jobId: string;
+  title: string;
+  company: string;
+  features: (number | null)[];
+  good: boolean;
+  at: string;
+}
+
 export class Vault extends Dexie {
   documents!: EntityTable<ResumeDocument, "name">;
   items!: EntityTable<VaultItem, "id">;
   lanes!: EntityTable<Lane, "id">;
+  labels!: EntityTable<Label, "key">;
 
   constructor(name = "offerlane") {
     super(name);
     this.version(1).stores({ documents: "name", items: "id, kind", lanes: "id, name" });
+    this.version(2).stores({ labels: "key, laneId" });
   }
 }

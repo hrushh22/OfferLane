@@ -12,3 +12,4 @@ coverage/
 !.env.example
 apps/web/public/data/
 .feed/
+.models/
