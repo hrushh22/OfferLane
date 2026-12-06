@@ -37,6 +37,8 @@ To build a local feed: `uv run --directory crawler python -m feed --state ../.fe
 
 ## Quality
 Resume parsing has a gate in CI; [docs/EVAL.md](docs/EVAL.md) says what it does and does not show.
+The matcher's [bias audit](docs/BIAS.md) found small but non-zero score changes from personal details. Ranking quality
+is not measured yet: the app collects your answers and compares the scoring methods on them.
 
 ## Licence
 [MIT](LICENSE). Third-party items are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
