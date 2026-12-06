@@ -21,6 +21,11 @@ from feed.connectors import CONNECTORS, Posting
 # Raise this when the way jobs are read changes, so that unchanged boards are read again.
 RULES = 3
 
+HN_SEARCH = (
+    "https://hn.algolia.com/api/v1/search_by_date?query=%22Ask%20HN%3A%20Who%20is%20hiring%22"
+    "&tags=story,author_whoishiring&hitsPerPage=1"
+)
+
 # Shard name -> upper age limit in hours. A job sits in the first shard whose limit it is under.
 SHARDS = (("h1", 1), ("h24", 24), ("h48", 48), ("d7", 168))
 HISTORY = pa.schema(
@@ -64,7 +69,7 @@ def to_job(board: Board, p: Posting, first_seen: str, common: frozenset[str] = f
     return {
         "id": f"{board.key}:{p.key}",
         "source": board.source,
-        "company": board.company,
+        "company": p.company or board.company,
         "title": p.title.strip(),
         "url": p.url,
         "location": p.location.strip(),
@@ -88,6 +93,9 @@ def fetch(client: httpx.Client, board: Board, etag: str) -> tuple[str, list[Post
     headers = {"If-None-Match": etag} if etag else {}
     for attempt in range(3):
         try:
+            if board.source == "hn":
+                found = client.get(HN_SEARCH).raise_for_status().json()["hits"]
+                url = url.format(token=found[0]["objectID"])
             res = client.get(url.format(token=board.token), headers=headers)
             if res.status_code == 304:
                 return "unchanged", None, etag

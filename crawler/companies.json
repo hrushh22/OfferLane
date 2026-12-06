@@ -101,5 +101,6 @@
   {"source": "ashby", "token": "character", "company": "Character.AI"},
   {"source": "ashby", "token": "lambda", "company": "Lambda"},
   {"source": "ashby", "token": "crusoe", "company": "Crusoe"},
-  {"source": "ashby", "token": "physicalintelligence", "company": "Physical Intelligence"}
+  {"source": "ashby", "token": "physicalintelligence", "company": "Physical Intelligence"},
+  {"source": "hn", "token": "whoishiring", "company": "Hacker News"}
 ]
