@@ -5,8 +5,9 @@ interview practice.
 
 **Status:** early. You can add resumes (PDF or Word), keep each as a lane, import facts from GitHub, ORCID, BibTeX or a
 LinkedIn export, search them with their sources, and make an encrypted backup, all in the browser.
-A job feed from public company job boards, refreshed hourly, shows what was posted in the last hour to
-the last week. Tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
+A job feed from public company job boards, refreshed on a schedule that GitHub often delays by hours, shows what was
+posted in the last hour to the last week. Jobs are ranked for each lane by shared skills, title, keywords and, if you
+switch it on, meaning (a small model running in your browser), with the points for each shown. Tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
 
 ## Layout
 | Path | What |

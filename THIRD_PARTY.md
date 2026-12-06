@@ -27,10 +27,18 @@ and any model, voice, avatar, font or dataset.
 | uv (build image) | Python packaging | MIT or Apache-2.0 |
 | HTTPX | Crawler requests | BSD-3-Clause |
 | Apache Arrow (pyarrow) | History log | Apache-2.0 |
+| ONNX Runtime (onnxruntime, onnxruntime-web) | Running the embedding model | MIT |
+| Hugging Face tokenizers | Tokenizing in the crawler | Apache-2.0 |
+| NumPy | Crawler vectors | BSD-3-Clause |
 
 The UI components in `apps/web/src/components/ui` follow the conventions of shadcn/ui (MIT).
 
 Job listings come from each company's public job-board API (Greenhouse, Lever, Ashby, SmartRecruiters, Workable,
 Recruitee). The feed keeps facts about each opening and a short extract, and links to the original posting.
 
-No models, voices, avatars or fonts are included yet.
+| Model | Used for | Licence |
+|---|---|---|
+| [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5), as the int8 ONNX file from [Xenova's conversion](https://huggingface.co/Xenova/bge-small-en-v1.5) | Meaning match | MIT |
+
+The model is not stored in this repository: the crawler and your browser download it from Hugging Face. No voices,
+avatars or fonts are included yet.

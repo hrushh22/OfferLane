@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Builds the OfferLane job feed from public job-board APIs"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-dependencies = ["httpx>=0.28", "pyarrow>=18"]
+dependencies = ["httpx>=0.28", "numpy>=2", "onnxruntime>=1.20", "pyarrow>=18", "tokenizers>=0.21"]
 
 [dependency-groups]
 dev = ["pytest>=8.3", "ruff>=0.9"]
