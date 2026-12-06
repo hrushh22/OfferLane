@@ -1,9 +1,11 @@
 import { Dexie, type EntityTable } from "dexie";
 import type { Lane, VaultItem } from "@offerlane/schema";
+import type { Draft } from "../resume/parse";
 
 export interface ResumeDocument {
   name: string;
   lines: string[];
+  parsed?: Draft[]; // the facts as this resume lays them out
 }
 
 /** Your answer on one job for one lane. */
