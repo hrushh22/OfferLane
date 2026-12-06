@@ -59,4 +59,7 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v4
       - name: Save the crawl state
-        run: gh release upload feed-data .feed/state.json.gz .feed/events-*.parquet --clobber
+        # A day with no changes yet has no history file.
+        run: |
+          shopt -s nullglob
+          gh release upload feed-data .feed/state.json.gz .feed/events-*.parquet --clobber
