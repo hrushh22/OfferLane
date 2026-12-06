@@ -153,6 +153,35 @@ def age_hours(job: dict, baseline: str, now: datetime) -> float | None:
     return max(0.0, (now - datetime.fromisoformat(when.replace("Z", "+00:00"))).total_seconds() / 3600)
 
 
+def _words(text: str) -> frozenset[str]:
+    return frozenset(re.findall(r"[a-z0-9+#]+", text.lower()))
+
+
+def _jaccard(a: frozenset, b: frozenset) -> float:
+    return len(a & b) / len(a | b) if a or b else 1.0
+
+
+def _shingles(text: str) -> frozenset[tuple[str, ...]]:
+    words = re.findall(r"[a-z0-9+#]+", text.lower())
+    return frozenset(zip(words, words[1:], words[2:], strict=False)) or frozenset({tuple(words)})
+
+
+def near_duplicate(a: dict, b: dict) -> bool:
+    """Same company, a near-identical title, the same place and the same opening text.
+
+    Exact comparison is enough here: it only runs between jobs of one company that already share
+    most of their title words, so the groups are small.
+    """
+    if a["company"].lower() != b["company"].lower():
+        return False
+    if _jaccard(_words(a["title"]), _words(b["title"])) < 0.7:
+        return False
+    place = _words(a["location"]) & _words(b["location"])
+    if not place and not (a["remote"] and b["remote"]):
+        return False
+    return _jaccard(_shingles(a["snippet"]), _shingles(b["snippet"])) >= 0.7
+
+
 def boilerplate(jobs: dict) -> set[str]:
     """Skills found in most of a company's postings come from its standard text, not from the role."""
     if len(jobs) < 15:
@@ -168,6 +197,7 @@ Embed = Callable[[list[dict]], bytes]
 def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Embed | None = None) -> dict:
     shards: dict[str, list] = {name: [] for name, _ in SHARDS}
     seen: set = set()
+    by_company: dict[tuple[str, str], list[dict]] = {}
     for entry in state["boards"].values():
         common = boilerplate(entry["jobs"])
         for job in entry["jobs"].values():
@@ -179,8 +209,13 @@ def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Emb
             name = next((n for n, limit in SHARDS if age < limit), None)
             # The same opening listed twice (or on two boards) is shown once.
             same = (job["company"].lower(), job["title"].lower(), job["location"].lower())
-            if name and same not in seen:
-                seen.add(same)
+            if not name or same in seen:
+                continue
+            seen.add(same)
+            # The same role reposted with a reworded title or place is shown once.
+            peers = by_company.setdefault((name, job["company"].lower()), [])
+            if not any(near_duplicate(job, o) for o in peers):
+                peers.append(job)
                 shards[name].append(job)
     out.mkdir(parents=True, exist_ok=True)
     for name, jobs in shards.items():

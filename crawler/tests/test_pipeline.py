@@ -179,3 +179,21 @@ def test_a_company_introduction_does_not_count_as_the_role():
 )
 def test_work_permission_comes_from_clear_wording_only(text, expected):
     assert enrich.visa(text) == expected
+
+
+def test_near_duplicates_are_shown_once():
+    from feed.pipeline import near_duplicate
+
+    base = {
+        "company": "Acme",
+        "title": "Senior Data Engineer",
+        "location": "Austin, TX",
+        "remote": False,
+        "snippet": "Build and run the pipelines that feed our analytics platform every day with Spark and Airflow.",
+    }
+    twin = base | {"title": "Senior Data Engineer (Austin)", "location": "Austin, Texas"}
+    other_city = base | {"location": "Boston, MA"}
+    other_role = base | {"snippet": "Lead the sales team and own the revenue plan for the whole region this year."}
+    assert near_duplicate(base, twin)
+    assert not near_duplicate(base, other_city)
+    assert not near_duplicate(base, other_role)
