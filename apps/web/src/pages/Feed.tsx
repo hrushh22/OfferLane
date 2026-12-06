@@ -9,6 +9,7 @@ import type { Vault } from "../lib/vault/db";
 import type { Job } from "@offerlane/schema";
 import { Labelling } from "./Labelling";
 import { useMeaning } from "./useMeaning";
+import { Why } from "./Why";
 
 const chip = "rounded-full border border-line px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-accent-text";
 const field = "rounded-lg border border-line bg-bg px-3 py-2 text-sm";
@@ -186,17 +187,7 @@ export function Feed({ vault }: { vault: Vault }) {
                           {text}
                         </button>
                       ))}
-                      <details className="py-1 text-muted">
-                        <summary className="cursor-pointer">Why {fit.score}?</summary>
-                        <ul>
-                          {fit.parts.map((p) => (
-                            <li key={p.name}>
-                              {p.name}: {Math.round(p.points)} of {Math.round(p.max)}
-                            </li>
-                          ))}
-                        </ul>
-                        {weights.has(fit.lane.id) && <p>Weights adjusted from your answers.</p>}
-                      </details>
+                      <Why fit={fit} skills={job.skills} lanes={facts ?? []} learned={weights.has(fit.lane.id)} />
                     </div>
                   )}
                   <p className="text-xs text-muted">
