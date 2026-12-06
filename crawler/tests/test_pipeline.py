@@ -212,3 +212,9 @@ def test_hn_hiring_reads_company_role_and_place():
     (job,) = hn_hiring(thread, "x")
     assert (job.company, job.title, job.location) == ("Acme", "Staff Engineer", "Austin, TX")
     assert job.url.endswith("item?id=1")
+
+
+def test_employer_key_and_h1b_lookup():
+    assert enrich.employer_key("Stripe, Inc.") == enrich.employer_key("STRIPE") == "stripe"
+    assert enrich.employer_key("Johnson & Johnson Co.") == "johnson and johnson"
+    assert json.loads(open("feed/h1b.json").read())["stripe"] > 0

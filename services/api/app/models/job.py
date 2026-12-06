@@ -51,6 +51,10 @@ class Job(BaseModel):
         None,
         description="What the ad's wording says about work permission; empty if nothing was recognised.",
     )
+    h1b: conint(ge=1) | None = Field(
+        None,
+        description="Certified H-1B filings by the employer in FY2026 (US Dept of Labor); absent if under 10.",
+    )
     snippet: str
     postedAt: str = Field(..., description="ISO time the board reports; empty if it reports none.")
     firstSeen: str = Field(..., description="ISO time this crawler first saw the job.")
