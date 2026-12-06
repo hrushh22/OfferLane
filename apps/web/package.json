@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run src",
-    "eval:parsing": "vitest run evals"
+    "eval:parsing": "vitest run evals/parsing",
+    "audit:bias": "vitest run evals/bias"
   },
   "dependencies": {
     "@offerlane/schema": "*",

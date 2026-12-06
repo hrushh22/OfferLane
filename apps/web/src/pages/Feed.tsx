@@ -7,6 +7,7 @@ import { ALL_LANES, ago, filter, loadFeed, loadVectors, postedTime, rank, window
 import { learnWeights } from "../lib/match/learn";
 import type { Vault } from "../lib/vault/db";
 import type { Job } from "@offerlane/schema";
+import { Labelling } from "./Labelling";
 import { useMeaning } from "./useMeaning";
 
 const chip = "rounded-full border border-line px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-accent-text";
@@ -19,6 +20,7 @@ export function Feed({ vault }: { vault: Vault }) {
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [earlyCareer, setEarlyCareer] = useState(false);
   const [limit, setLimit] = useState(30);
+  const [labelling, setLabelling] = useState(false);
   const [feed, setFeed] = useState<{ window: Window; data?: Awaited<ReturnType<typeof loadFeed>>; error?: string; at: number }>();
 
   const lanes = useLiveQuery(() => vault.lanes.orderBy("name").toArray(), [vault]);
@@ -126,11 +128,17 @@ export function Feed({ vault }: { vault: Vault }) {
             {meaning.error && <p>{meaning.error}</p>}
             {meaning.on && !loading && !feed.data?.index.vectors && <p>This feed has no job vectors yet, so meaning isn't counted.</p>}
             <p>Mark jobs as a good fit or not. After a few of each, a lane learns which parts of the score matter to you.</p>
-            {!!labels?.length && <Button onClick={exportAnswers}>Export {labels.length} answers</Button>}
+            <div className="flex flex-wrap gap-2">
+              {laneId !== ALL_LANES && <Button onClick={() => setLabelling((on) => !on)}>{labelling ? "Back to the list" : "Answer one at a time"}</Button>}
+              {!!labels?.length && <Button onClick={exportAnswers}>Export {labels.length} answers</Button>}
+            </div>
           </div>
         )}
       </Card>
-      <ul className="space-y-3">
+      {labelling && laneId && laneId !== ALL_LANES && !loading && (
+        <Labelling ranked={results} labels={labels ?? []} answers={answers} hasMeaning={!!meaning.vectors && !!jobVectors} onAnswer={answer} />
+      )}
+      <ul className="space-y-3" hidden={labelling && !!laneId && laneId !== ALL_LANES}>
         {!loading &&
           results.slice(0, limit).map(({ job, fit, better }) => {
             const checked = feed.data?.index.checked[job.id.split(":").slice(0, 2).join(":")];
@@ -193,7 +201,7 @@ export function Feed({ vault }: { vault: Vault }) {
             );
           })}
       </ul>
-      {!loading && results.length > limit && <Button onClick={() => setLimit((n) => n + 30)}>Show more</Button>}
+      {!loading && !labelling && results.length > limit && <Button onClick={() => setLimit((n) => n + 30)}>Show more</Button>}
     </section>
   );
 }

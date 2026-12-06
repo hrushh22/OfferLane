@@ -20,9 +20,14 @@ async function download(name: string): Promise<ArrayBuffer> {
 /** Runs bge-small in this browser. Only the model is downloaded; no resume text is sent anywhere. */
 export async function loadEmbedder(): Promise<Embed> {
   const [ort, vocab, model] = await Promise.all([import("onnxruntime-web/wasm"), download("vocab.txt"), download("onnx/model_quantized.onnx")]);
+  return embedder(ort, new TextDecoder().decode(vocab), new Uint8Array(model));
+}
+
+/** Also used by the bias audit, so that it measures the same code the app runs. */
+export async function embedder(ort: typeof import("onnxruntime-web/wasm"), vocab: string, model: Uint8Array): Promise<Embed> {
   ort.env.wasm.numThreads = 1; // threads need headers that GitHub Pages can't send
-  const session = await ort.InferenceSession.create(new Uint8Array(model));
-  const tokenize = wordPieces(new TextDecoder().decode(vocab));
+  const session = await ort.InferenceSession.create(model);
+  const tokenize = wordPieces(vocab);
   return async (text) => {
     const ids = tokenize(text);
     const tensor = (values: number[]) => new ort.Tensor("int64", BigInt64Array.from(values, BigInt), [1, ids.length]);
