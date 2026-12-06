@@ -75,7 +75,7 @@ export async function ingest(vault: Vault, document: string, lines: Line[], name
   const parsed = parseResume(lines);
   if (parsed.items.length === 0) throw new Error(`No resume sections found in ${document}. A scanned image has no text to read.`);
   return vault.transaction("rw", vault.documents, vault.items, vault.lanes, async () => {
-    await vault.documents.put({ name: document, lines: lines.map((l) => l.text) });
+    await vault.documents.put({ name: document, lines: lines.map((l) => l.text), parsed: parsed.items });
     const ids = await putItems(vault, document, parsed.items);
     const existing = await vault.lanes.where("name").equals(name).first();
     const lane: Lane = {

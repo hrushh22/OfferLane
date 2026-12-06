@@ -3,7 +3,13 @@ import { z } from "zod";
 import type { Vault } from "./db";
 
 const contents = z.object({
-  documents: z.array(z.object({ name: z.string(), lines: z.array(z.string()) })),
+  documents: z.array(
+    z.object({
+      name: z.string(),
+      lines: z.array(z.string()),
+      parsed: z.array(vaultItemSchema.pick({ kind: true, title: true, organisation: true, start: true, end: true, text: true }).extend({ line: z.number() })).optional(),
+    }),
+  ),
   items: z.array(vaultItemSchema),
   lanes: z.array(laneSchema),
   labels: z
