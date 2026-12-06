@@ -128,10 +128,26 @@ export function rank(jobs: Job[], lanes: LaneFacts[], chosen: string, extras: Ex
     .sort((a, b) => (b.fit?.score ?? 0) - (a.fit?.score ?? 0) || postedTime(b.job) - postedTime(a.job));
 }
 
+/** Kinds of role to show. A job matches a level if its title or its classified seniority says so. */
+export const LEVELS: { id: string; label: string; test: (job: Job) => boolean }[] = [
+  { id: "intern", label: "Internship", test: (j) => j.seniority === "intern" },
+  { id: "coop", label: "Co-op", test: (j) => /\bco-?op\b/i.test(j.title) },
+  { id: "summer", label: "Summer", test: (j) => /\bsummer\b/i.test(j.title) },
+  { id: "winter", label: "Winter", test: (j) => /\bwinter\b/i.test(j.title) },
+  { id: "newgrad", label: "New grad / early career 2027", test: (j) => ["new-grad", "junior"].includes(j.seniority) || /\b2027\b/.test(j.title) },
+  { id: "mid", label: "Mid", test: (j) => j.seniority === "mid" },
+  { id: "senior", label: "Senior", test: (j) => j.seniority === "senior" },
+  { id: "staff", label: "Staff", test: (j) => j.seniority === "staff" },
+  { id: "seniorstaff", label: "Senior staff / principal", test: (j) => /senior staff|principal|distinguished/i.test(j.title) },
+  { id: "manager", label: "Manager / director", test: (j) => j.seniority === "manager" },
+];
+
 export interface Filters {
   query: string;
   remoteOnly: boolean;
-  earlyCareer: boolean;
+  earlyCareer?: boolean;
+  /** Level ids from LEVELS; a job needs to match any of them. Empty means all levels. */
+  levels?: string[];
   needsSponsorship?: boolean;
 }
 
@@ -141,6 +157,7 @@ export function filter(jobs: Job[], window: Window, filters: Filters, now: numbe
     if (now - postedTime(job) > window.hours * 3_600_000) return false;
     if (filters.remoteOnly && !job.remote) return false;
     if (filters.earlyCareer && !["intern", "new-grad", "junior"].includes(job.seniority)) return false;
+    if (filters.levels?.length && !LEVELS.some((l) => filters.levels!.includes(l.id) && l.test(job))) return false;
     if (filters.needsSponsorship && (job.visa === "no" || job.visa === "restricted")) return false;
     const text = ` ${tokens(`${job.title} ${job.company} ${job.location} ${job.skills.join(" ")}`).join(" ")}`;
     return words.every((w) => text.includes(` ${w}`));

@@ -47,7 +47,7 @@ export function Labelling({ ranked, labels, answers, hasMeaning, onAnswer }: Pro
           </div>
         </>
       ) : (
-        <p className="text-sm">No more jobs to ask about here. Try a longer time window or another lane.</p>
+        <p className="text-sm">No more jobs to ask about here. Try a longer time window, clear a level, or pick another lane.</p>
       )}
       {results && (
         <table className="text-sm">

@@ -23,6 +23,20 @@ describe("feed", () => {
     const ruled = [{ ...jobs[0], visa: "no" as const }, { ...jobs[1], visa: "offered" as const }];
     expect(filter(ruled, windows[3], { ...none, needsSponsorship: true }, now).map((j) => j.id)).toEqual(["2"]);
   });
+  it("filters by any of the chosen levels, matching title words as well as seniority", () => {
+    const set = [
+      job("a", "Software Engineering Intern, Summer 2027", 1, [], { seniority: "intern" }),
+      job("b", "Co-op, Data", 1, [], { seniority: "intern" }),
+      job("c", "Software Engineer, New Grad 2027", 1, [], { seniority: "new-grad" }),
+      job("d", "Senior Staff Engineer", 1, [], { seniority: "staff" }),
+      job("e", "Engineering Manager", 1, [], { seniority: "manager" }),
+    ];
+    const ids = (levels: string[]) => filter(set, windows[1], { query: "", remoteOnly: false, levels }, now).map((j) => j.id);
+    expect(ids([])).toEqual(["a", "b", "c", "d", "e"]);
+    expect(ids(["summer"])).toEqual(["a"]);
+    expect(ids(["coop", "newgrad"])).toEqual(["a", "b", "c"]);
+    expect(ids(["seniorstaff", "manager"])).toEqual(["d", "e"]);
+  });
   it("ranks by the chosen lane, finds the best lane and points out a better one", () => {
     const facts = (id: string, title: string, text: string) => ({ lane: { id, name: id, targetTitles: [title] } as Lane, items: [{ kind: "project", text, title: "" } as VaultItem] });
     const lanes = [facts("data", "Data Engineer", "SQL, Spark and computer vision pipelines"), facts("sales", "Sales Lead", "Closed deals")];
