@@ -1,6 +1,7 @@
 // @vitest-environment node
 import type { Lane, VaultItem } from "@offerlane/schema";
 import { describe, expect, it } from "vitest";
+import { explain } from "./explain";
 import { laneVector } from "./lane";
 import { compare, nextToLabel } from "./labelling";
 import { learnWeights } from "./learn";
@@ -46,6 +47,16 @@ describe("matching", () => {
     expect(result.rows[2]).toMatchObject({ ndcg: 1, mrr: 1 });
     expect(result.rows[0].mrr).toBeCloseTo(0.2);
     expect(compare([label(0, true)])).toBeUndefined();
+  });
+  it("backs each skill with a fact, or says where it is or that it is nowhere", () => {
+    const item = (kind: string, text: string) => ({ kind, text, title: "", sources: [] }) as unknown as VaultItem;
+    const lanes = [
+      { lane: { id: "a", name: "A" } as Lane, items: [item("skill", "Python"), item("project", "Built it in Python")] },
+      { lane: { id: "b", name: "B" } as Lane, items: [item("skill", "SQL")] },
+    ];
+    const result = explain(["Python", "SQL", "Rust"], "a", lanes);
+    expect(result.evidence.map((e) => e.fact.text)).toEqual(["Built it in Python"]);
+    expect([result.elsewhere, result.absent]).toEqual([[{ skill: "SQL", lane: "B" }], ["Rust"]]);
   });
   it("builds a lane vector from its aim and its facts", async () => {
     const facts = { lane: { name: "x", targetTitles: [] } as unknown as Lane, items: [{ kind: "project", title: "t", text: "b" } as VaultItem] };
