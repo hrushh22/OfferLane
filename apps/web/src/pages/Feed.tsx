@@ -169,6 +169,7 @@ export function Feed({ vault }: { vault: Vault }) {
                     {job.remote && <Badge>Remote</Badge>}
                     <Badge>{job.seniority}</Badge>
                     {job.visa && <Badge tone={job.visa === "offered" ? "good" : "neutral"}>{visaWords[job.visa]}</Badge>}
+                    {job.h1b && <Badge tone="good">{job.h1b} H-1B filings in FY2026</Badge>}
                     {job.salaryMax > 0 && <Badge>${Math.round(job.salaryMin / 1000)}K–${Math.round(job.salaryMax / 1000)}K</Badge>}
                     {job.skills.slice(0, 8).map((s) => (
                       <Badge key={s} tone={fit?.matched.includes(s) ? "good" : "neutral"}>{s}</Badge>

@@ -202,6 +202,9 @@ def boilerplate(jobs: dict) -> set[str]:
 Embed = Callable[[list[dict]], bytes]
 
 
+H1B = json.loads((Path(__file__).parent / "h1b.json").read_text())
+
+
 def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Embed | None = None) -> dict:
     shards: dict[str, list] = {name: [] for name, _ in SHARDS}
     seen: set = set()
@@ -211,6 +214,8 @@ def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Emb
         for job in entry["jobs"].values():
             in_title = set(enrich.skills(job["title"]))
             job = job | {"skills": [s for s in job["skills"] if s not in common or s in in_title]}
+            if filings := H1B.get(enrich.employer_key(job["company"])):
+                job["h1b"] = filings
             age = age_hours(job, entry["baseline"], now)
             if age is None:
                 continue

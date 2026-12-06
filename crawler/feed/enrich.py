@@ -92,3 +92,12 @@ def in_scope(location: str, remote: bool) -> bool:
     if _US.search(location):
         return True
     return (remote or bool(re.search(r"remote|anywhere", location, re.I))) and not _ABROAD.search(location)
+
+
+_LEGAL_WORDS = frozenset("inc incorporated llc lp llp corp corporation ltd limited co company plc the".split())
+
+
+def employer_key(name: str) -> str:
+    """A company name reduced to what stays the same between a job board and a legal filing."""
+    words = [w for w in re.findall(r"[a-z0-9]+", name.lower().replace("&", " and ")) if w not in _LEGAL_WORDS]
+    return " ".join(words)
