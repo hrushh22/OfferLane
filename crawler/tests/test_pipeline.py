@@ -197,3 +197,18 @@ def test_near_duplicates_are_shown_once():
     assert near_duplicate(base, twin)
     assert not near_duplicate(base, other_city)
     assert not near_duplicate(base, other_role)
+
+
+def test_hn_hiring_reads_company_role_and_place():
+    from feed.connectors import hn_hiring
+
+    thread = {
+        "children": [
+            {"id": 1, "created_at": "2026-12-01T10:00:00.000Z",
+             "text": "Acme | ONSITE | Austin, TX | Staff Engineer<p>We use Python."},
+            {"id": 2, "created_at": "2026-12-01T10:00:00.000Z", "text": "just a chatty comment"},
+        ]
+    }  # fmt: skip
+    (job,) = hn_hiring(thread, "x")
+    assert (job.company, job.title, job.location) == ("Acme", "Staff Engineer", "Austin, TX")
+    assert job.url.endswith("item?id=1")
