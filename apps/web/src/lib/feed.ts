@@ -132,6 +132,7 @@ export interface Filters {
   query: string;
   remoteOnly: boolean;
   earlyCareer: boolean;
+  needsSponsorship?: boolean;
 }
 
 export function filter(jobs: Job[], window: Window, filters: Filters, now: number): Job[] {
@@ -140,6 +141,7 @@ export function filter(jobs: Job[], window: Window, filters: Filters, now: numbe
     if (now - postedTime(job) > window.hours * 3_600_000) return false;
     if (filters.remoteOnly && !job.remote) return false;
     if (filters.earlyCareer && !["intern", "new-grad", "junior"].includes(job.seniority)) return false;
+    if (filters.needsSponsorship && (job.visa === "no" || job.visa === "restricted")) return false;
     const text = ` ${tokens(`${job.title} ${job.company} ${job.location} ${job.skills.join(" ")}`).join(" ")}`;
     return words.every((w) => text.includes(` ${w}`));
   });

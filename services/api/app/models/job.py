@@ -17,6 +17,17 @@ class Seniority(StrEnum):
     manager = "manager"
 
 
+class Visa(StrEnum):
+    """
+    What the ad's wording says about work permission; empty if nothing was recognised.
+    """
+
+    field_ = ""
+    restricted = "restricted"
+    no = "no"
+    offered = "offered"
+
+
 class Job(BaseModel):
     """
     One open job in a feed shard.
@@ -36,6 +47,10 @@ class Job(BaseModel):
     salaryMin: conint(ge=0) = Field(..., description="US dollars a year; 0 if not stated.")
     salaryMax: conint(ge=0)
     skills: list[str]
+    visa: Visa | None = Field(
+        None,
+        description="What the ad's wording says about work permission; empty if nothing was recognised.",
+    )
     snippet: str
     postedAt: str = Field(..., description="ISO time the board reports; empty if it reports none.")
     firstSeen: str = Field(..., description="ISO time this crawler first saw the job.")

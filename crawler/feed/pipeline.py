@@ -19,7 +19,7 @@ from feed import enrich
 from feed.connectors import CONNECTORS, Posting
 
 # Raise this when the way jobs are read changes, so that unchanged boards are read again.
-RULES = 2
+RULES = 3
 
 # Shard name -> upper age limit in hours. A job sits in the first shard whose limit it is under.
 SHARDS = (("h1", 1), ("h24", 24), ("h48", 48), ("d7", 168))
@@ -73,6 +73,8 @@ def to_job(board: Board, p: Posting, first_seen: str, common: frozenset[str] = f
         "salaryMin": low,
         "salaryMax": high,
         "skills": enrich.skills(f"{p.title} {role}"),
+        # From the full text: a company-wide statement counts too.
+        "visa": enrich.visa(text),
         # A short extract only: the full description stays on the company's own page.
         "snippet": (role or text)[:280],
         "postedAt": p.posted_at,

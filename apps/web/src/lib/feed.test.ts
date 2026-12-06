@@ -20,6 +20,8 @@ describe("feed", () => {
     expect(ids(windows[1], none)).toEqual(["1", "2"]);
     expect(ids(windows[3], { ...none, remoteOnly: true, earlyCareer: true })).toEqual(["3"]);
     expect(ids(windows[3], { ...none, query: "data spark" })).toEqual(["2"]);
+    const ruled = [{ ...jobs[0], visa: "no" as const }, { ...jobs[1], visa: "offered" as const }];
+    expect(filter(ruled, windows[3], { ...none, needsSponsorship: true }, now).map((j) => j.id)).toEqual(["2"]);
   });
   it("ranks by the chosen lane, finds the best lane and points out a better one", () => {
     const facts = (id: string, title: string, text: string) => ({ lane: { id, name: id, targetTitles: [title] } as Lane, items: [{ kind: "project", text, title: "" } as VaultItem] });

@@ -37,6 +37,29 @@ def plain(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text)).strip()
 
 
+# Work permission, read from fixed phrasings only. Anything else is left unknown rather than guessed.
+_VISA = (
+    (
+        "restricted",
+        r"must be (a )?u\.?s\.? citizen|u\.?s\.? citizenship (is )?required|requires? u\.?s\.? citizenship"
+        r"|(active|obtain and maintain an?)\b.{0,40}?\bsecurity clearance"
+        r"|must be a [\"“]?u\.?s\.? person",
+    ),
+    (
+        "no",
+        r"(not|unable to|cannot|can't|won't)( be able to)?( currently)? (offer|provide|support|sponsor)(ing)?\b"
+        r"[^.]{0,50}\b(visas?|sponsorship|immigration)"
+        r"|without (the )?(need for )?(current or future |employer |visa )+sponsorship"
+        r"|(visa )?sponsorship is not (available|offered|provided)|\bno visa sponsorship",
+    ),
+    ("offered", r"\bwe (do |can |will )?sponsor (work )?visas|visa sponsorship (is )?(available|offered|provided)"),
+)
+
+
+def visa(text: str) -> str:
+    return next((name for name, pattern in _VISA if re.search(pattern, text, re.I)), "")
+
+
 def skills(text: str) -> list[str]:
     return [name for name in SKILLS if _PATTERNS[name].search(text)]
 

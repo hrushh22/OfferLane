@@ -7,7 +7,8 @@ interview practice.
 LinkedIn export, search them with their sources, and make an encrypted backup, all in the browser.
 A job feed from public company job boards, refreshed on a schedule that GitHub often delays by hours, shows what was
 posted in the last hour to the last week. Jobs are ranked for each lane by shared skills, title, keywords and, if you
-switch it on, meaning (a small model running in your browser), with the points for each shown. Tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
+switch it on, meaning (a small model running in your browser), with the points for each shown. Ads whose wording rules out visa sponsorship, or asks for citizenship or a clearance, are
+flagged and can be hidden. Tailoring and interview practice are being built. [Try it](https://hrushh22.github.io/OfferLane/).
 
 ## Layout
 | Path | What |
