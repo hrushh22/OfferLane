@@ -6,22 +6,23 @@ import { Vault } from "./lib/vault/db";
 import { Feed } from "./pages/Feed";
 import { Lanes } from "./pages/Lanes";
 import { Tailor } from "./pages/Tailor";
+import { Tracker } from "./pages/Tracker";
 
 const vault = new Vault();
 
 const areas = [
-  ["Apply", "Autofill applications and track each one."],
+  ["Autofill", "Fill application forms from your resume, without submitting for you."],
   ["Interview", "Practise with feedback, then run a final mock."],
 ] as const;
 
 export function App() {
-  const [view, setView] = useState<"resumes" | "jobs" | "tailor">("resumes");
+  const [view, setView] = useState<"resumes" | "jobs" | "tailor" | "tracker">("resumes");
   return (
     <main className="mx-auto max-w-3xl px-5 py-12">
       <h1 className="text-3xl font-semibold tracking-tight">OfferLane</h1>
       <p className="mt-2 text-muted">A free, open-source job-hunt portal. It is being built in the open.</p>
       <nav className="mt-6 flex gap-2" aria-label="Views">
-        {(["resumes", "jobs", "tailor"] as const).map((v) => (
+        {(["resumes", "jobs", "tailor", "tracker"] as const).map((v) => (
           <button
             key={v}
             type="button"
@@ -34,7 +35,7 @@ export function App() {
         ))}
       </nav>
       <div className="mt-4">
-        {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : <Lanes vault={vault} demo />}
+        {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : view === "tracker" ? <Tracker vault={vault} /> : <Lanes vault={vault} demo />}
       </div>
       <ul className="mt-8 grid gap-4 sm:grid-cols-2">
         {areas.map(([title, text]) => (
