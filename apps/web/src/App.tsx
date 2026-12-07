@@ -1,3 +1,4 @@
+import type { Job } from "@offerlane/schema";
 import { useState } from "react";
 import { ApiStatus } from "./components/ApiStatus";
 import { Vault } from "./lib/vault/db";
@@ -10,6 +11,13 @@ const vault = new Vault();
 
 export function App() {
   const [view, setView] = useState<"profile" | "jobs" | "tailor" | "tracker">("profile");
+  const [tailoring, setTailoring] = useState<{ key: string; laneId?: string; text: string }>();
+  const tailor = (job: Job, laneId?: string) => {
+    const lines = [`${job.title} at ${job.company}`, job.location, job.url, job.skills.length ? `Skills named in the ad: ${job.skills.join(", ")}` : ""];
+    const text = `${lines.filter(Boolean).join("\n")}\n\nPaste the full job description here, from the company's page, so every keyword counts.`;
+    setTailoring({ key: job.id, laneId, text });
+    setView("tailor");
+  };
   return (
     <main className="mx-auto max-w-6xl px-5 py-8">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
@@ -35,7 +43,7 @@ export function App() {
       </nav>
       </header>
       <div className="mt-6">
-        {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : view === "tracker" ? <Tracker vault={vault} /> : <Profile vault={vault} />}
+        {view === "jobs" ? <Feed vault={vault} onTailor={tailor} /> : view === "tailor" ? <Tailor key={tailoring?.key} vault={vault} start={tailoring} /> : view === "tracker" ? <Tracker vault={vault} /> : <Profile vault={vault} />}
       </div>
       {import.meta.env.VITE_API_BASE && (
         <div className="mt-4">

@@ -40,6 +40,7 @@ export function Tracker({ vault }: { vault: Vault }) {
           </select>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">Resume used</span>
           <select className={field} aria-label={`Resume sent to ${a.company}`} value={a.lane} onChange={(e) => vault.applications.update(a.id, { lane: e.target.value })}>
             <option value="">Resume not recorded</option>
             {a.lane && !lanes?.some((l) => l.name === a.lane) && <option value={a.lane}>{a.lane}</option>}

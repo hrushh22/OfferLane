@@ -20,7 +20,8 @@ function save(name: string, data: BlobPart, type: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Tailor({ vault, read = pdfLines }: { vault: Vault; read?: (data: ArrayBuffer) => ReturnType<typeof readPdf> }) {
+/** `start` comes from a job's Tailor button: the resume it matched and what we know about the job. */
+export function Tailor({ vault, start: from, read = pdfLines }: { vault: Vault; start?: { laneId?: string; text: string }; read?: (data: ArrayBuffer) => ReturnType<typeof readPdf> }) {
   const data = useLiveQuery(async () => {
     const lanes = await vault.lanes.orderBy("name").toArray();
     return Promise.all(
@@ -31,8 +32,8 @@ export function Tailor({ vault, read = pdfLines }: { vault: Vault; read?: (data:
       })),
     );
   }, [vault]);
-  const [chosen, setChosen] = useState("");
-  const [job, setJob] = useState("");
+  const [chosen, setChosen] = useState(from?.laneId ?? "");
+  const [job, setJob] = useState(from?.text ?? "");
   const [resume, setResume] = useState<Resume>();
   const [asked, setAsked] = useState<string[]>([]);
   const [result, setResult] = useState<{ pdf: Pdf; check: ReadBack; dropped: number }>();
@@ -41,7 +42,7 @@ export function Tailor({ vault, read = pdfLines }: { vault: Vault; read?: (data:
 
   if (!data) return null;
   const current = data.find((d) => d.lane.id === chosen) ?? data[0];
-  if (!current) return <Card className="text-sm text-muted">Add a resume first, in the resumes view.</Card>;
+  if (!current) return <Card className="text-sm text-muted">Add a resume first, on the Profile tab.</Card>;
   const facts = current.items.map((i) => `${i.text} ${i.title} ${i.organisation}`);
   const found = resume ? explain(asked, current.lane.id, data) : undefined;
   const bullets = resume?.sections.flatMap((s) => s.entries.flatMap((e) => e.bullets)) ?? [];
@@ -90,7 +91,7 @@ export function Tailor({ vault, read = pdfLines }: { vault: Vault; read?: (data:
     <section aria-label="Tailor" className="space-y-4">
       <Card className="space-y-3">
         <label className="block text-sm font-medium">
-          Lane
+          Resume to start from
           <select
             className="mt-1 block rounded-lg border border-line bg-bg px-3 py-2 text-sm"
             value={current.lane.id}
