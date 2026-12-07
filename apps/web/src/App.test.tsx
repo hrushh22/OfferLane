@@ -4,10 +4,10 @@ import { App } from "./App";
 
 afterEach(cleanup);
 
-it("shows the product areas and the API status", () => {
+it("shows the views and the API status", () => {
   render(<App />);
   expect(screen.getByRole("heading", { level: 1, name: "OfferLane" })).toBeDefined();
-  expect(screen.getByRole("heading", { name: "Interview" })).toBeDefined();
+  expect(screen.getAllByRole("button", { name: /^(resumes|jobs|tailor|tracker)$/ })).toHaveLength(4);
   expect(screen.getByRole("heading", { name: "API" })).toBeDefined();
 });
 
