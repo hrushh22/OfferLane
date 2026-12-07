@@ -146,9 +146,9 @@ export function Feed({ vault }: { vault: Vault }) {
         </Card>
         <Card className="space-y-2 p-4 text-sm">
           <h2 className={heading}>Match to a resume</h2>
-          <select className={`${field} w-full`} aria-label="Lane" value={laneId} onChange={(e) => setLaneId(e.target.value)}>
-            <option value="">No lane: newest first</option>
-            {lanes && lanes.length > 1 && <option value={ALL_LANES}>All lanes: best fit for each job</option>}
+          <select className={`${field} w-full`} aria-label="Resume" value={laneId} onChange={(e) => setLaneId(e.target.value)}>
+            <option value="">All jobs: newest first, no matching</option>
+            {lanes && lanes.length > 1 && <option value={ALL_LANES}>All my resumes: best fit for each job</option>}
             {lanes?.map((l) => (
               <option key={l.id} value={l.id}>{l.name}</option>
             ))}
@@ -159,10 +159,10 @@ export function Feed({ vault }: { vault: Vault }) {
                 <input type="checkbox" className="mt-0.5" checked={meaning.on} onChange={(e) => meaning.toggle(e.target.checked)} />
                 <span>Meaning match: runs a small model in your browser (about 45 MB, downloaded once). Your resume stays on this device.</span>
               </label>
-              {meaning.working && <p>Reading your lanes…</p>}
+              {meaning.working && <p>Reading your resumes…</p>}
               {meaning.error && <p>{meaning.error}</p>}
               {meaning.on && !loading && !feed.data?.index.vectors && <p>This feed has no job vectors yet, so meaning isn't counted.</p>}
-              <p>Mark jobs as a good fit or not. After a few of each, a lane learns which parts of the score matter to you.</p>
+              <p>Mark jobs as a good fit or not. After a few of each, the match learns which parts of the score matter to you.</p>
               <div className="flex flex-wrap gap-2">
                 {laneId !== ALL_LANES && <Button onClick={() => setLabelling((on) => !on)}>{labelling ? "Back to the list" : "Answer one at a time"}</Button>}
                 {!!labels?.length && <Button onClick={exportAnswers}>Export {labels.length} answers</Button>}

@@ -2,14 +2,14 @@ import { useState } from "react";
 import { ApiStatus } from "./components/ApiStatus";
 import { Vault } from "./lib/vault/db";
 import { Feed } from "./pages/Feed";
-import { Lanes } from "./pages/Lanes";
+import { Profile } from "./pages/Profile";
 import { Tailor } from "./pages/Tailor";
 import { Tracker } from "./pages/Tracker";
 
 const vault = new Vault();
 
 export function App() {
-  const [view, setView] = useState<"resumes" | "jobs" | "tailor" | "tracker">("resumes");
+  const [view, setView] = useState<"profile" | "jobs" | "tailor" | "tracker">("profile");
   return (
     <main className="mx-auto max-w-6xl px-5 py-8">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
@@ -21,7 +21,7 @@ export function App() {
           </div>
         </div>
       <nav className="flex flex-wrap gap-1.5" aria-label="Views">
-        {(["resumes", "jobs", "tailor", "tracker"] as const).map((v) => (
+        {(["profile", "jobs", "tailor", "tracker"] as const).map((v) => (
           <button
             key={v}
             type="button"
@@ -35,7 +35,7 @@ export function App() {
       </nav>
       </header>
       <div className="mt-6">
-        {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : view === "tracker" ? <Tracker vault={vault} /> : <Lanes vault={vault} />}
+        {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : view === "tracker" ? <Tracker vault={vault} /> : <Profile vault={vault} />}
       </div>
       {import.meta.env.VITE_API_BASE && (
         <div className="mt-4">
