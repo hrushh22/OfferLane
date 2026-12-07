@@ -17,6 +17,19 @@ class Seniority(StrEnum):
     manager = "manager"
 
 
+class Family(StrEnum):
+    """
+    Kind of tech role, read from the title; empty for other roles.
+    """
+
+    field_ = ""
+    software = "software"
+    ai_data = "ai-data"
+    hardware = "hardware"
+    product = "product"
+    quant = "quant"
+
+
 class Visa(StrEnum):
     """
     What the ad's wording says about work permission; empty if nothing was recognised.
@@ -44,6 +57,10 @@ class Job(BaseModel):
     location: str
     remote: bool
     seniority: Seniority
+    family: Family | None = Field(
+        None,
+        description="Kind of tech role, read from the title; empty for other roles.",
+    )
     salaryMin: conint(ge=0) = Field(..., description="US dollars a year; 0 if not stated.")
     salaryMax: conint(ge=0)
     skills: list[str]

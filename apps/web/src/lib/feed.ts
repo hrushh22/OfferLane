@@ -142,12 +142,22 @@ export const LEVELS: { id: string; label: string; test: (job: Job) => boolean }[
   { id: "manager", label: "Manager / director", test: (j) => j.seniority === "manager" },
 ];
 
+export const FAMILIES = [
+  { id: "software", label: "Software" },
+  { id: "ai-data", label: "AI, ML and data" },
+  { id: "hardware", label: "Hardware" },
+  { id: "product", label: "Product" },
+  { id: "quant", label: "Quant" },
+] as const;
+
 export interface Filters {
   query: string;
   remoteOnly: boolean;
   earlyCareer?: boolean;
   /** Level ids from LEVELS; a job needs to match any of them. Empty means all levels. */
   levels?: string[];
+  /** Family ids from FAMILIES; empty means every kind of role. */
+  families?: string[];
   needsSponsorship?: boolean;
 }
 
@@ -157,6 +167,7 @@ export function filter(jobs: Job[], window: Window, filters: Filters, now: numbe
     if (now - postedTime(job) > window.hours * 3_600_000) return false;
     if (filters.remoteOnly && !job.remote) return false;
     if (filters.earlyCareer && !["intern", "new-grad", "junior"].includes(job.seniority)) return false;
+    if (filters.families?.length && !filters.families.includes(job.family ?? "")) return false;
     if (filters.levels?.length && !LEVELS.some((l) => filters.levels!.includes(l.id) && l.test(job))) return false;
     if (filters.needsSponsorship && (job.visa === "no" || job.visa === "restricted")) return false;
     const text = ` ${tokens(`${job.title} ${job.company} ${job.location} ${job.skills.join(" ")}`).join(" ")}`;

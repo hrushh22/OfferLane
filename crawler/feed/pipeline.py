@@ -7,7 +7,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,7 +19,7 @@ from feed import enrich
 from feed.connectors import CONNECTORS, Posting
 
 # Raise this when the way jobs are read changes, so that unchanged boards are read again.
-RULES = 3
+RULES = 4
 
 HN_SEARCH = (
     "https://hn.algolia.com/api/v1/search_by_date?query=%22Ask%20HN%3A%20Who%20is%20hiring%22"
@@ -38,6 +38,8 @@ class Board:
     source: str
     token: str
     company: str
+    # Boards found through other job lists, not chosen by hand: only their tech roles are kept.
+    tech_only: bool = False
 
     @property
     def key(self) -> str:
@@ -61,7 +63,10 @@ def repeated(texts: list[str]) -> frozenset[str]:
 
 
 def to_job(board: Board, p: Posting, first_seen: str, common: frozenset[str] = frozenset()) -> dict | None:
-    if not enrich.in_scope(p.location, p.remote):
+    # Boards sometimes send null where text is expected.
+    p = replace(p, **{f: str(getattr(p, f) or "") for f in ("key", "title", "url", "location", "posted_at", "text")})
+    kind = enrich.family(p.title)
+    if not enrich.in_scope(p.location, p.remote) or (board.tech_only and not kind):
         return None
     text = enrich.plain(p.text)
     low, high = p.salary if p.salary != (0, 0) else enrich.salary(text)
@@ -75,6 +80,7 @@ def to_job(board: Board, p: Posting, first_seen: str, common: frozenset[str] = f
         "location": p.location.strip(),
         "remote": p.remote or "remote" in p.location.lower(),
         "seniority": enrich.seniority(p.title.strip()),
+        "family": kind,
         "salaryMin": low,
         "salaryMax": high,
         "skills": enrich.skills(f"{p.title} {role}"),
@@ -125,21 +131,26 @@ def merge(state: dict, boards: list[Board], results: list, now: datetime) -> tup
     for board, (status, postings, etag) in zip(boards, results, strict=True):
         old = state.get("boards", {}).get(board.key)
         before: dict = (old or {}).get("jobs", {})
-        if postings is None:
-            jobs = before
-        else:
-            jobs = {}
-            common = repeated([enrich.plain(p.text) for p in postings])
-            for p in postings:
-                known = before.get(f"{board.key}:{p.key}")
-                job = to_job(board, p, known["firstSeen"] if known else at, common)
-                if job:
-                    jobs[job["id"]] = job
-                    if not known:
-                        # On a board's first crawl every job is merely "found", not newly opened.
-                        event("opened" if old else "found", job)
-            for gone in before.keys() - jobs.keys():
-                event("closed", before[gone])
+        jobs = before
+        if postings is not None:
+            mark = len(events)
+            try:
+                jobs = {}
+                common = repeated([enrich.plain(p.text) for p in postings])
+                for p in postings:
+                    known = before.get(f"{board.key}:{p.key}")
+                    job = to_job(board, p, known["firstSeen"] if known else at, common)
+                    if job:
+                        jobs[job["id"]] = job
+                        if not known:
+                            # On a board's first crawl every job is merely "found", not newly opened.
+                            event("opened" if old else "found", job)
+                for gone in before.keys() - jobs.keys():
+                    event("closed", before[gone])
+            except Exception as error:  # one board's odd data must not stop the whole feed
+                del events[mark:]
+                jobs, postings, etag = before, None, (old or {}).get("etag", "")
+                status = f"unreadable: {type(error).__name__}: {str(error)[:100]}"
         checked = at if status in ("ok", "unchanged") else (old or {}).get("checked", "")
         # A board first seen while it was failing has no baseline yet.
         if old or postings is not None:
@@ -273,7 +284,7 @@ def run(
     state = json.loads(gzip.decompress(state_file.read_bytes())) if state_file.exists() else {}
     current = state.get("rules") == RULES
     etags = {k: v.get("etag", "") for k, v in state.get("boards", {}).items()} if current else {}
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=16) as pool:
         results = list(pool.map(lambda b: fetch(client, b, etags.get(b.key, "")), boards))
     new_state, events, report = merge(state, boards, results, now)
     if not any(r["status"] in ("ok", "unchanged") for r in report.values()):

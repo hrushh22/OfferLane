@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { ALL_LANES, LEVELS, ago, filter, loadFeed, loadVectors, postedTime, rank, windows, type Fit, type Window } from "../lib/feed";
+import { ALL_LANES, FAMILIES, LEVELS, ago, filter, loadFeed, loadVectors, postedTime, rank, windows, type Fit, type Window } from "../lib/feed";
 import { learnWeights } from "../lib/match/learn";
 import type { Vault } from "../lib/vault/db";
 import type { Job } from "@offerlane/schema";
@@ -23,6 +23,7 @@ export function Feed({ vault }: { vault: Vault }) {
   const [query, setQuery] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [levels, setLevels] = useState<string[]>([]);
+  const [families, setFamilies] = useState<string[]>([]);
   const [needsSponsorship, setNeedsSponsorship] = useState(false);
   const [limit, setLimit] = useState(30);
   const [labelling, setLabelling] = useState(false);
@@ -85,12 +86,12 @@ export function Feed({ vault }: { vault: Vault }) {
 
   const loading = feed?.window !== window_;
   const results = useMemo(
-    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, levels, needsSponsorship }, feed.at), facts ?? [], laneId, {
+    () => (feed?.data ? rank(filter(feed.data.jobs, window_, { query, remoteOnly, levels, families, needsSponsorship }, feed.at), facts ?? [], laneId, {
       jobVectors: meaning.on ? jobVectors : undefined,
       laneVectors: meaning.vectors,
       weights,
     }) : []),
-    [feed, window_, query, remoteOnly, levels, needsSponsorship, facts, laneId, meaning.on, meaning.vectors, jobVectors, weights],
+    [feed, window_, query, remoteOnly, levels, families, needsSponsorship, facts, laneId, meaning.on, meaning.vectors, jobVectors, weights],
   );
 
   return (
@@ -118,6 +119,14 @@ export function Feed({ vault }: { vault: Vault }) {
           <label className="flex items-center gap-1.5" title="Hides ads whose wording rules out sponsorship or asks for citizenship or a clearance">
             <input type="checkbox" checked={needsSponsorship} onChange={(e) => setNeedsSponsorship(e.target.checked)} /> I need visa sponsorship
           </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Kind of role">
+          {FAMILIES.map((f) => (
+            <button key={f.id} type="button" className={chip} aria-pressed={families.includes(f.id)} onClick={() => (setFamilies((on) => (on.includes(f.id) ? on.filter((x) => x !== f.id) : [...on, f.id])), setLimit(30))}>
+              {f.label}
+            </button>
+          ))}
+          {!!families.length && <button type="button" className="text-xs text-muted underline" onClick={() => setFamilies([])}>Any kind</button>}
         </div>
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Level">
           {LEVELS.map((l) => (

@@ -20,6 +20,14 @@ def main() -> int:
     parser.add_argument("--models", type=Path, help="folder for the embedding model; without it, no job vectors")
     args = parser.parse_args()
     boards = [Board(**entry) for entry in json.loads(args.companies.read_text())]
+    found = args.companies.with_name("discovered.json")
+    if found.exists():
+        chosen = {b.key for b in boards}
+        boards += [
+            b
+            for b in (Board(**entry, tech_only=True) for entry in json.loads(found.read_text()))
+            if b.key not in chosen
+        ]
     agent = os.environ.get("CRAWLER_USER_AGENT") or "job-feed-crawler/0.1"
     with httpx.Client(timeout=30, follow_redirects=True, headers={"User-Agent": agent}) as client:
         embed = None
