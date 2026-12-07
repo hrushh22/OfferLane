@@ -8,6 +8,9 @@ export const windows = [
   { id: "24h", label: "24 hours", hours: 24, shards: ["h1", "h24"] },
   { id: "48h", label: "48 hours", hours: 48, shards: ["h1", "h24", "h48"] },
   { id: "7d", label: "7 days", hours: 168, shards: ["h1", "h24", "h48", "d7"] },
+  { id: "30d", label: "30 days", hours: 720, shards: ["h1", "h24", "h48", "d7", "d30"] },
+  // Past 30 days the feed keeps only internships and new-grad roles that are still open.
+  { id: "any", label: "Any time", hours: Infinity, shards: ["h1", "h24", "h48", "d7", "d30", "early"] },
 ] as const;
 export type Window = (typeof windows)[number];
 
@@ -134,7 +137,7 @@ export const LEVELS: { id: string; label: string; test: (job: Job) => boolean }[
   { id: "coop", label: "Co-op", test: (j) => /\bco-?op\b/i.test(j.title) },
   { id: "summer", label: "Summer", test: (j) => /\bsummer\b/i.test(j.title) },
   { id: "winter", label: "Winter", test: (j) => /\bwinter\b/i.test(j.title) },
-  { id: "newgrad", label: "New grad / early career 2027", test: (j) => ["new-grad", "junior"].includes(j.seniority) || /\b2027\b/.test(j.title) },
+  { id: "newgrad", label: "New grad / early career 2027", test: (j) => ["new-grad", "junior"].includes(j.seniority) || (j.seniority !== "intern" && /\b2027\b/.test(j.title)) },
   { id: "mid", label: "Mid", test: (j) => j.seniority === "mid" },
   { id: "senior", label: "Senior", test: (j) => j.seniority === "senior" },
   { id: "staff", label: "Staff", test: (j) => j.seniority === "staff" },

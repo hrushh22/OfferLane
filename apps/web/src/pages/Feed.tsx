@@ -18,7 +18,7 @@ const field = "rounded-lg border border-line bg-bg px-3 py-2 text-sm";
 const visaWords = { restricted: "Citizenship or clearance rule", no: "No visa sponsorship", offered: "Visa sponsorship mentioned" };
 
 export function Feed({ vault }: { vault: Vault }) {
-  const [window_, setWindow] = useState<Window>(windows[1]);
+  const [window_, setWindow] = useState<Window>(windows[3]);
   const [laneId, setLaneId] = useState("");
   const [query, setQuery] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
@@ -111,6 +111,7 @@ export function Feed({ vault }: { vault: Vault }) {
               ))}
             </div>
           </div>
+          {window_.id === "any" && <p className="text-xs text-muted">Past 30 days, only internships and new-grad roles that are still open.</p>}
           <div className="space-y-2">
             <h2 className={heading}>Kind of role</h2>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Kind of role">

@@ -103,11 +103,20 @@ def family(title: str) -> str:
 def seniority(title: str) -> str:
     rules = (
         ("intern", r"\bintern(ship)?\b|\bco-?op\b"),
-        ("new-grad", r"new ?grad|university grad|early career|entry[- ]level|\bgraduate\b"),
+        (
+            "new-grad",
+            r"new ?grad|university grad|college grad|recent grad|early.career|early in career|entry[- ]level|"
+            r"\bgraduate\b|class of 20\d\d|20\d\d start",
+        ),
         ("manager", r"\bmanager\b|\bdirector\b|\bhead of\b|\bvp\b|vice president"),
         ("staff", r"\bstaff\b|\bprincipal\b|\bdistinguished\b"),
         ("senior", r"\bsenior\b|\bsr\.?\b|\blead\b"),
-        ("junior", r"\bjunior\b|\bjr\.?\b|\bassociate\b| I$"),
+        (
+            "junior",
+            r"\bjunior\b|\bjr\.?\b|\bassociate (software|data|ml|machine|ai|product|engineer|developer|scientist|"
+            r"analyst|solutions?|cloud|security|network|quant|research|hardware|firmware)|"
+            r"\b(engineer|developer|scientist|analyst|programmer)\s*(I|1)\b(?![I1])| I$",
+        ),
     )
     return next((level for level, pattern in rules if re.search(pattern, title, re.I)), "mid")
 
