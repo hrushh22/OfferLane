@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "OfferLane autofill",
+  "version": "0.1.0",
+  "description": "Fills your contact details into a job application when you ask. It never submits.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_popup": "popup.html", "default_title": "OfferLane autofill" },
+  "browser_specific_settings": { "gecko": { "id": "autofill@offerlane.invalid" } }
+}
