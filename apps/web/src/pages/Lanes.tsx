@@ -3,18 +3,17 @@ import { useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { jackResumes } from "../demo/jack";
-import { fileLines, textLines } from "../lib/resume/extract";
+import { fileLines } from "../lib/resume/extract";
 import { exportBackup, importBackup } from "../lib/vault/backup";
 import type { Vault } from "../lib/vault/db";
 import { search } from "../lib/search/bm25";
-import { addToLane, ingest, removeFromLane } from "../lib/vault/ingest";
+import { addToLane, deleteLane, ingest, removeFromLane } from "../lib/vault/ingest";
 import { Imports } from "./Imports";
 import { LaneSettings } from "./LaneSettings";
 
 const kinds = ["summary", "experience", "project", "education", "publication", "skill", "award", "other"] as const;
 
-export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
+export function Lanes({ vault }: { vault: Vault }) {
   const lanes = useLiveQuery(() => vault.lanes.orderBy("name").toArray(), [vault]);
   const [chosen, setChosen] = useState("");
   const lane = lanes?.find((l) => l.id === chosen) ?? lanes?.[0];
@@ -43,12 +42,6 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
       return `Added ${files.length} resume${files.length === 1 ? "" : "s"}. Please check what was read.`;
     });
 
-  const loadDemo = () =>
-    run(async () => {
-      for (const r of jackResumes) await ingest(vault, r.file, textLines(r.text), r.lane);
-      return "Loaded Jack, a made-up person with nine resumes.";
-    });
-
   const download = () =>
     run(async () => {
       const url = URL.createObjectURL(new Blob([await exportBackup(vault, passphrase)], { type: "application/json" }));
@@ -60,8 +53,36 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
   return (
     <section aria-label="Lanes" className="space-y-4">
       <Card className="space-y-3">
+        {lanes && lanes.length > 0 && (
+          <>
+            <h2 className="font-medium">Your resumes ({lanes.length})</h2>
+            <ul className="divide-y divide-line rounded-lg border border-line" aria-label="Your resumes">
+              {lanes.map((l) => (
+                <li key={l.id} className="flex items-center gap-2 p-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={l.id === lane?.id}
+                    onClick={() => setChosen(l.id)}
+                    className="min-w-0 flex-1 truncate rounded-md px-3 py-1.5 text-left text-sm aria-pressed:bg-accent aria-pressed:text-accent-text"
+                  >
+                    {l.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${l.name}`}
+                    onClick={() => window.confirm(`Delete the resume "${l.name}"?`) && void run(async () => (await deleteLane(vault, l.id), `Deleted ${l.name}.`))}
+                    disabled={busy}
+                    className="rounded-md border border-line px-3 py-1.5 text-sm text-muted hover:text-text disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <label className="block text-sm font-medium">
-          Add resumes (PDF, Word or text). Each one becomes a lane.
+          {lanes?.length ? "Add another resume (PDF, Word or text)." : "Add resumes (PDF, Word or text). Each one becomes a lane."}
           <input
             type="file"
             multiple
@@ -76,30 +97,11 @@ export function Lanes({ vault, demo }: { vault: Vault; demo?: boolean }) {
           />
         </label>
         <p className="text-xs text-muted">Files are read in your browser and stay on this device.</p>
-        {demo && lanes?.length === 0 && (
-          <Button onClick={loadDemo} disabled={busy}>
-            Try it with Jack's 9 resumes
-          </Button>
-        )}
         <p role="status" className="text-sm text-muted">{message}</p>
       </Card>
 
       {lanes && lanes.length > 0 && (
         <>
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Choose a lane">
-            {lanes.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                role="tab"
-                aria-selected={l.id === lane?.id}
-                onClick={() => setChosen(l.id)}
-                className="rounded-full border border-line px-3 py-1 text-sm aria-selected:bg-accent aria-selected:text-accent-text"
-              >
-                {l.name}
-              </button>
-            ))}
-          </div>
           {lane && (
             <Card className="space-y-4">
               <div className="flex items-center justify-between gap-3">

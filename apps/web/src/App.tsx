@@ -35,7 +35,7 @@ export function App() {
       </nav>
       </header>
       <div className="mt-6">
-        {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : view === "tracker" ? <Tracker vault={vault} /> : <Lanes vault={vault} demo />}
+        {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : view === "tracker" ? <Tracker vault={vault} /> : <Lanes vault={vault} />}
       </div>
       <div className="mt-4">
         <ApiStatus base={import.meta.env.VITE_API_BASE ?? ""} />
