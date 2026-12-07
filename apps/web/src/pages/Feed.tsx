@@ -7,33 +7,43 @@ import { ALL_LANES, FAMILIES, LEVELS, ago, filter, loadFeed, loadVectors, posted
 import { learnWeights } from "../lib/match/learn";
 import type { Vault } from "../lib/vault/db";
 import type { Job } from "@offerlane/schema";
-import { save as saveToTracker } from "../lib/tracker";
+import { markApplied, save as saveToTracker } from "../lib/tracker";
+import { getProfile } from "../lib/vault/profile";
 import { Labelling } from "./Labelling";
 import { useMeaning } from "./useMeaning";
 import { Why } from "./Why";
 
 const chip = "rounded-full border border-line px-3 py-1 text-sm aria-pressed:bg-accent aria-pressed:text-accent-text";
 const field = "rounded-lg border border-line bg-bg px-3 py-2 text-sm";
+const seg = "rounded-full px-4 py-1.5 text-sm font-medium text-muted aria-pressed:bg-accent aria-pressed:text-accent-text disabled:opacity-50";
 
 const visaWords = { restricted: "Citizenship or clearance rule", no: "No visa sponsorship", offered: "Visa sponsorship mentioned" };
 
-export function Feed({ vault }: { vault: Vault }) {
+export function Feed({ vault, onTailor }: { vault: Vault; onTailor?: (job: Job, laneId?: string) => void }) {
   const [window_, setWindow] = useState<Window>(windows[3]);
-  const [laneId, setLaneId] = useState("");
+  const [laneChoice, setLaneId] = useState<string>();
   const [query, setQuery] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [levels, setLevels] = useState<string[]>([]);
   const [families, setFamilies] = useState<string[]>([]);
-  const [needsSponsorship, setNeedsSponsorship] = useState(false);
+  const [sponsorChoice, setNeedsSponsorship] = useState<boolean>();
+  const [asking, setAsking] = useState("");
+  const [usedResume, setUsedResume] = useState("");
   const [limit, setLimit] = useState(30);
   const [labelling, setLabelling] = useState(false);
   const [feed, setFeed] = useState<{ window: Window; data?: Awaited<ReturnType<typeof loadFeed>>; error?: string; at: number }>();
 
   const lanes = useLiveQuery(() => vault.lanes.orderBy("name").toArray(), [vault]);
+  const profile = useLiveQuery(() => getProfile(vault), [vault]);
+  // Each resume is matched together with the facts imported on the Profile page.
   const facts = useLiveQuery(async () => {
     const all = await vault.lanes.toArray();
-    return Promise.all(all.map(async (lane) => ({ lane, items: (await vault.items.bulkGet(lane.itemIds)).filter((i) => i !== undefined) })));
+    const shared = (await vault.items.bulkGet((await getProfile(vault)).itemIds)).filter((i) => i !== undefined);
+    return Promise.all(all.map(async (lane) => ({ lane, items: [...(await vault.items.bulkGet(lane.itemIds)).filter((i) => i !== undefined), ...shared] })));
   }, [vault]);
+  // Until you choose, show best matches when there are resumes, and use your Profile's sponsorship answer.
+  const laneId = laneChoice ?? (lanes?.length ? (lanes.length > 1 ? ALL_LANES : lanes[0].id) : "");
+  const needsSponsorship = sponsorChoice ?? profile?.needsSponsorship ?? false;
 
   useEffect(() => {
     let live = true;
@@ -144,17 +154,11 @@ export function Feed({ vault }: { vault: Vault }) {
             </label>
           </div>
         </Card>
-        <Card className="space-y-2 p-4 text-sm">
-          <h2 className={heading}>Match to a resume</h2>
-          <select className={`${field} w-full`} aria-label="Resume" value={laneId} onChange={(e) => setLaneId(e.target.value)}>
-            <option value="">All jobs: newest first, no matching</option>
-            {lanes && lanes.length > 1 && <option value={ALL_LANES}>All my resumes: best fit for each job</option>}
-            {lanes?.map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
-          {laneId && (
-            <div className="space-y-2 text-xs text-muted">
+        {laneId && (
+          <Card className="p-4 text-sm">
+            <details>
+              <summary className={`${heading} cursor-pointer`}>Matching settings</summary>
+            <div className="mt-2 space-y-2 text-xs text-muted">
               <label className="flex items-start gap-2">
                 <input type="checkbox" className="mt-0.5" checked={meaning.on} onChange={(e) => meaning.toggle(e.target.checked)} />
                 <span>Meaning match: runs a small model in your browser (about 45 MB, downloaded once). Your resume stays on this device.</span>
@@ -168,11 +172,41 @@ export function Feed({ vault }: { vault: Vault }) {
                 {!!labels?.length && <Button onClick={exportAnswers}>Export {labels.length} answers</Button>}
               </div>
             </div>
-          )}
-        </Card>
+            </details>
+          </Card>
+        )}
       </aside>
 
       <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="group" aria-label="Show" className="inline-flex rounded-full border border-line bg-surface p-0.5">
+            <button type="button" className={seg} aria-pressed={!laneId} onClick={() => (setLaneId(""), setLimit(30))}>All jobs</button>
+            <button
+              type="button"
+              className={seg}
+              aria-pressed={!!laneId}
+              disabled={!lanes?.length}
+              onClick={() => (setLaneId(lanes!.length > 1 ? ALL_LANES : lanes![0].id), setLimit(30))}
+            >
+              Best matches
+            </button>
+          </div>
+          {laneId ? (
+            <label className="flex items-center gap-2 text-sm text-muted">
+              for
+              <select className={field} aria-label="Resume" value={laneId} onChange={(e) => (setLaneId(e.target.value), setLimit(30))}>
+                {lanes && lanes.length > 1 && <option value={ALL_LANES}>All my resumes</option>}
+                {lanes?.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="text-sm text-muted">
+              {lanes?.length ? "Every opening, newest first. Search by keyword." : "Add a resume on the Profile tab to see your best matches."}
+            </span>
+          )}
+        </div>
         <input type="search" className={`${field} w-full py-3 text-base`} aria-label="Search jobs" placeholder="Search title, company, place or skill" value={query} onChange={(e) => setQuery(e.target.value)} />
         <p role="status" className="text-sm text-muted">
           {loading
@@ -215,16 +249,27 @@ export function Feed({ vault }: { vault: Vault }) {
                           <Badge key={s} tone={fit?.matched.includes(s) ? "good" : "neutral"}>{s}</Badge>
                         ))}
                       </div>
-                      {fit && fit.missing.length > 0 && <p className="text-xs text-muted">Not in this lane: {fit.missing.slice(0, 6).join(", ")}</p>}
+                      {fit && fit.missing.length > 0 && <p className="text-xs text-muted">Not on this resume: {fit.missing.slice(0, 6).join(", ")}</p>}
                       {better && (
                         <button type="button" className="text-xs text-accent underline" onClick={() => setLaneId(better.lane.id)}>
-                          {better.lane.name} lane fits better: {better.score} against {fit?.score}
+                          Your {better.lane.name} resume fits better: {better.score} against {fit?.score}
                         </button>
                       )}
                       <div className="flex flex-wrap items-start gap-2 text-xs">
-                        <a href={job.url} target="_blank" rel="noreferrer" className="rounded-full bg-accent px-3 py-1 font-medium text-accent-text hover:opacity-90">
+                        <a
+                          href={job.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-full bg-accent px-3 py-1 font-medium text-accent-text hover:opacity-90"
+                          onClick={() => (setAsking(job.id), setUsedResume(fit?.lane.name ?? lanes?.[0]?.name ?? ""))}
+                        >
                           Apply
                         </a>
+                        {onTailor && (
+                          <button type="button" className={`${chip} text-xs`} onClick={() => onTailor(job, fit?.lane.id)}>
+                            Tailor resume
+                          </button>
+                        )}
                         <button type="button" className={`${chip} text-xs`} disabled={tracked?.has(job.id)} onClick={() => saveToTracker(vault, { ...job, lane: fit?.lane.name })}>
                           {tracked?.has(job.id) ? "In your tracker" : "Save to tracker"}
                         </button>
@@ -236,6 +281,22 @@ export function Feed({ vault }: { vault: Vault }) {
                           ))}
                         {fit && <Why fit={fit} skills={job.skills} lanes={facts ?? []} learned={weights.has(fit.lane.id)} />}
                       </div>
+                      {asking === job.id && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-bg p-2 text-xs" role="group" aria-label="Did you apply?">
+                          <span className="font-medium">Did you apply?</span>
+                          {!!lanes?.length && (
+                            <select className={`${field} py-1 text-xs`} aria-label="Resume you used" value={usedResume} onChange={(e) => setUsedResume(e.target.value)}>
+                              {lanes.map((l) => (
+                                <option key={l.id} value={l.name}>{l.name}</option>
+                              ))}
+                            </select>
+                          )}
+                          <button type="button" className={`${chip} text-xs`} onClick={() => void markApplied(vault, { ...job, lane: usedResume }).then(() => setAsking(""))}>
+                            Yes, add to tracker
+                          </button>
+                          <button type="button" className="text-muted underline" onClick={() => setAsking("")}>Not yet</button>
+                        </div>
+                      )}
                       {checked && <p className="text-xs text-muted">Still open, checked {ago(Date.parse(checked), feed.at)}</p>}
                     </div>
                   </Card>

@@ -16,6 +16,13 @@ export async function save(vault: Vault, job: { id: string; title: string; compa
   });
 }
 
+/** Records that you applied to a job, and with which resume. */
+export async function markApplied(vault: Vault, job: { id: string; title: string; company: string; url: string; lane?: string }, now = new Date()): Promise<void> {
+  await save(vault, job, now);
+  if (job.lane) await vault.applications.update(job.id, { lane: job.lane });
+  await setStage(vault, job.id, "applied", now);
+}
+
 /** The application date is the first time a job leaves "saved" for a later stage, and is cleared on the way back. */
 export async function setStage(vault: Vault, id: string, stage: Application["stage"], now = new Date()): Promise<void> {
   const current = await vault.applications.get(id);

@@ -128,6 +128,7 @@ export function Profile({ vault }: { vault: Vault }) {
   const profile = useLiveQuery(() => getProfile(vault), [vault]);
   const imported = useLiveQuery(async () => (profile ? (await vault.items.bulkGet(profile.itemIds)).filter((i) => i !== undefined) : []), [vault, profile]);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [ticks, setTicks] = useState<Partial<Record<"needsSponsorship" | "remote", boolean>>>({});
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [passphrase, setPassphrase] = useState("");
@@ -161,6 +162,16 @@ export function Profile({ vault }: { vault: Vault }) {
     onBlur: () => {
       const values = draft[key]?.split(split).map((v) => v.trim()).filter(Boolean);
       if (values) void saveProfile(vault, { [key]: values }).then(() => forget(key));
+    },
+  });
+  // A checkbox shows your click at once and saves in the background.
+  const tick = (key: "needsSponsorship" | "remote") => ({
+    type: "checkbox" as const,
+    checked: ticks[key] ?? profile?.[key] ?? false,
+    onChange: (e: { target: { checked: boolean } }) => {
+      const on = e.target.checked;
+      setTicks((t) => ({ ...t, [key]: on }));
+      void saveProfile(vault, { [key]: on });
     },
   });
   const value = (key: "github" | "orcid") => (draft[key] ?? profile?.[key] ?? "").trim();
@@ -286,10 +297,10 @@ export function Profile({ vault }: { vault: Vault }) {
             <h3 className="text-sm font-medium">Job preferences</h3>
             <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={profile.needsSponsorship} onChange={(e) => void saveProfile(vault, { needsSponsorship: e.target.checked })} /> I need visa sponsorship
+                <input {...tick("needsSponsorship")} /> I need visa sponsorship
               </label>
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={profile.remote} onChange={(e) => void saveProfile(vault, { remote: e.target.checked })} /> Remote is fine
+                <input {...tick("remote")} /> Remote is fine
               </label>
             </div>
             <Field label="Where you want to work, separated by semicolons">
@@ -354,7 +365,7 @@ export function Profile({ vault }: { vault: Vault }) {
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
-                if (file) run(async () => (await importBackup(vault, await file.text(), passphrase), setDraft({}), "Backup restored."));
+                if (file) run(async () => (await importBackup(vault, await file.text(), passphrase), setDraft({}), setTicks({}), "Backup restored."));
               }}
             />
           </label>

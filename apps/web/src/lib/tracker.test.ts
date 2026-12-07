@@ -1,7 +1,7 @@
 // @vitest-environment node
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { save, setStage } from "./tracker";
+import { markApplied, save, setStage } from "./tracker";
 import { exportBackup, importBackup } from "./vault/backup";
 import { Vault } from "./vault/db";
 
@@ -22,5 +22,13 @@ describe("tracker", () => {
 
     await setStage(vault, job.id, "saved");
     expect((await vault.applications.get(job.id))?.appliedAt).toBe("");
+  });
+
+  it("records an application with the resume you used, keeping the first date", async () => {
+    const vault = new Vault(crypto.randomUUID());
+    await save(vault, { ...job, lane: "" });
+    await markApplied(vault, { ...job, lane: "ML resume" }, new Date("2026-02-01T00:00:00Z"));
+    await markApplied(vault, job, new Date("2026-02-05T00:00:00Z"));
+    expect(await vault.applications.get(job.id)).toMatchObject({ stage: "applied", lane: "Data", appliedAt: "2026-02-01T00:00:00.000Z" });
   });
 });
