@@ -7,6 +7,7 @@ import { ALL_LANES, LEVELS, ago, filter, loadFeed, loadVectors, postedTime, rank
 import { learnWeights } from "../lib/match/learn";
 import type { Vault } from "../lib/vault/db";
 import type { Job } from "@offerlane/schema";
+import { save as saveToTracker } from "../lib/tracker";
 import { Labelling } from "./Labelling";
 import { useMeaning } from "./useMeaning";
 import { Why } from "./Why";
@@ -52,6 +53,7 @@ export function Feed({ vault }: { vault: Vault }) {
     }
     return learned;
   }, [labels]);
+  const tracked = useLiveQuery(async () => new Set(await vault.applications.toCollection().primaryKeys()), [vault]);
   const answers = useMemo(() => new Map(labels?.map((l) => [l.key, l.good])), [labels]);
 
   const meaning = useMeaning(facts);
@@ -186,6 +188,9 @@ export function Feed({ vault }: { vault: Vault }) {
                       {better.lane.name} lane fits better: {better.score} against {fit?.score}
                     </button>
                   )}
+                  <button type="button" className={`${chip} text-xs`} disabled={tracked?.has(job.id)} onClick={() => saveToTracker(vault, { ...job, lane: fit?.lane.name })}>
+                    {tracked?.has(job.id) ? "In your tracker" : "Save to tracker"}
+                  </button>
                   {fit && (
                     <div className="flex flex-wrap items-start gap-2 text-xs">
                       {([["Good fit", true], ["Not for me", false]] as const).map(([text, good]) => (
