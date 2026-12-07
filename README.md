@@ -14,10 +14,14 @@ role and keep track of where you applied, all in one place. **[Try it](https://h
 - **Tracker:** keep each application, its stage and the resume you sent in one list.
 
 ## Your data stays with you
+- **We don't store any of your personal details.** OfferLane has no server or database that holds user data, so there
+  is nothing about you on our side to leak, sell or share.
 - There are no accounts, no cookies and no analytics.
 - Your resumes, profile and tracker are stored only in your own browser, on your device. They are never uploaded to us.
 - Matching runs in your browser too.
 - The app contacts GitHub or ORCID only when you ask it to import your projects or papers.
+- Your data is protected the way the rest of your browser is: other websites can't read it, and locking your device
+  keeps it private.
 - Clearing your browser data removes everything. To keep a copy, or to move to another computer, download an encrypted
   backup (AES-256, locked with your passphrase).
 
