@@ -4,7 +4,7 @@ import html
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 
 @dataclass(frozen=True)
@@ -120,6 +120,37 @@ def hn_hiring(thread: dict, token: str) -> list[Posting]:
     return out
 
 
+def workday_posted(text: str, now: datetime) -> str:
+    """Workday says "Posted Today", "Posted Yesterday", "Posted 3 Days Ago" or "Posted 30+ Days Ago"."""
+    low = (text or "").lower()
+    days = (
+        0
+        if "today" in low
+        else 1
+        if "yesterday" in low
+        else int(m.group(1)) + ("+" in low)
+        if (m := re.search(r"(\d+)", low))
+        else None
+    )
+    if days is None:
+        return ""
+    day = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return day.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def workday(pages: list[dict], token: str, now: datetime | None = None) -> list[Posting]:
+    """Job list pages from a Workday careers site. The list has no description, so skills come from the title."""
+    tenant, wd, site = token.split("|")
+    now = now or datetime.now(UTC)
+    return [
+        Posting(j["externalPath"].rsplit("_", 1)[-1], j["title"], f"https://{tenant}.{wd}.myworkdayjobs.com/en-US/{site}{j['externalPath']}",
+                j.get("locationsText") or "", "remote" in (j.get("locationsText") or "").lower(),
+                workday_posted(j.get("postedOn", ""), now), "")
+        for page in pages for j in page.get("jobPostings") or []
+        if j.get("title") and j.get("externalPath")
+    ]  # fmt: skip
+
+
 CONNECTORS: dict[str, tuple[str, Callable]] = {
     "greenhouse": ("https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true", greenhouse),
     "lever": ("https://api.lever.co/v0/postings/{token}?mode=json", lever),
@@ -128,5 +159,7 @@ CONNECTORS: dict[str, tuple[str, Callable]] = {
     "workable": ("https://apply.workable.com/api/v1/widget/accounts/{token}?details=true", workable),
     # One request finds the newest thread, a second reads it (see pipeline.fetch).
     "hn": ("https://hn.algolia.com/api/v1/items/{token}", hn_hiring),
+    # Read through pipeline.fetch_workday: a POST per page of 20.
+    "workday": ("https://{token}", workday),
     "recruitee": ("https://{token}.recruitee.com/api/offers/", recruitee),
 }

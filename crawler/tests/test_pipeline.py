@@ -256,3 +256,53 @@ def test_a_board_with_odd_data_fails_alone():
     state, _, report = merge({}, [good, odd], [("ok", [fine], ""), ("ok", [broken], "")], NOW)
     assert report[good.key]["status"] == "ok" and report[odd.key]["status"].startswith("unreadable")
     assert odd.key not in state["boards"]
+
+
+def test_workday_reads_pages_and_skips_a_site_that_refuses():
+    from feed import pipeline
+
+    board = Board("workday", "acme|wd5|Careers", "Acme")
+    page = {"total": 2, "jobPostings": [
+        {"title": "Software Engineer, New Grad", "externalPath": "/job/Austin-TX/Software-Engineer_R123", "locationsText": "Austin, TX", "postedOn": "Posted 3 Days Ago"},
+        {"title": "Data Analyst", "externalPath": "/job/Remote/Data-Analyst_R124", "locationsText": "Remote, USA", "postedOn": "Posted Today"},
+    ]}  # fmt: skip
+    ok = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=page)))
+    status, postings, _ = pipeline.fetch(ok, board, "")
+    assert status == "ok" and [p.key for p in postings] == ["R123", "R124"]
+    assert postings[0].url == "https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/Austin-TX/Software-Engineer_R123"
+    refused = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(429)))
+    assert pipeline.fetch(refused, board, "")[0] == "rate limited"
+
+
+def test_workday_dates_and_partial_lists_keep_older_roles():
+    from feed.connectors import workday_posted
+    from feed.pipeline import merge
+
+    assert workday_posted("Posted Today", NOW) == "2026-01-10T00:00:00Z"
+    assert workday_posted("Posted 30+ Days Ago", NOW) == "2025-12-10T00:00:00Z"
+    board = Board("workday", "acme|wd5|Careers", "Acme")
+    first = [Posting("1", "Software Engineer", "u", "Austin, TX", False, iso("2026-01-05T00:00:00Z"), "")]
+    state, _, _ = merge({}, [board], [("ok", first, "")], NOW)
+    newer = [Posting("2", "Data Engineer", "u", "Austin, TX", False, iso("2026-01-10T00:00:00Z"), "")]
+    state, events, _ = merge(state, [board], [("partial", newer, "")], NOW)
+    assert sorted(state["boards"][board.key]["jobs"]) == ["workday:acme|wd5|Careers:1", "workday:acme|wd5|Careers:2"]
+    assert not [e for e in events if e["event"] == "closed"]
+
+
+def test_workday_sites_are_read_oldest_first_and_stop_at_a_refusal(monkeypatch):
+    from feed import pipeline
+
+    monkeypatch.setattr(pipeline, "WORKDAY_PAUSE", 0)
+    sites = [Board("workday", f"t{i}|wd1|s", f"T{i}") for i in range(3)]
+    state = {
+        "boards": {sites[0].key: {"checked": "2026-01-10T00:00:00Z"}, sites[1].key: {"checked": "2026-01-01T00:00:00Z"}}
+    }
+    asked = []
+
+    def handle(request):
+        asked.append(request.url.host.split(".")[0])
+        return httpx.Response(429 if len(asked) == 2 else 200, json={"total": 0, "jobPostings": []})
+
+    found = pipeline.fetch_workdays(httpx.Client(transport=httpx.MockTransport(handle)), sites, state)
+    assert asked == ["t2", "t1"]  # never checked, then checked longest ago; the refusal stops the rest
+    assert [found[s.key][0] for s in sites] == ["resting", "rate limited", "ok"]

@@ -15,7 +15,7 @@ import httpx
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from feed import enrich
+from feed import connectors, enrich
 from feed.connectors import CONNECTORS, Posting
 
 # Raise this when the way jobs are read changes, so that unchanged boards are read again.
@@ -95,8 +95,52 @@ def to_job(board: Board, p: Posting, first_seen: str, common: frozenset[str] = f
     }
 
 
+# Workday's careers sites throttle by caller across all companies, so they are read one request at a time.
+WORKDAY_BUDGET = 150  # sites per run; the ones checked longest ago go first
+WORKDAY_PAUSE = 2.0  # seconds between requests
+WORKDAY_PAGES = 1  # the newest 20 roles of a site on each visit
+
+
+def fetch_workdays(client: httpx.Client, boards: list[Board], state: dict) -> dict[str, tuple]:
+    """Reads Workday sites one after another, and stops at the first refusal so the rest wait for the next run."""
+    known = state.get("boards", {})
+    order = sorted(boards, key=lambda b: known.get(b.key, {}).get("checked", ""))
+    results: dict[str, tuple] = {}
+    stopped = False
+    for i, board in enumerate(order):
+        if stopped or i >= WORKDAY_BUDGET:
+            results[board.key] = ("resting", None, "")
+            continue
+        results[board.key] = fetch_workday(client, board)
+        stopped = results[board.key][0] == "rate limited"
+        time.sleep(WORKDAY_PAUSE)
+    return results
+
+
+def fetch_workday(client: httpx.Client, board: Board) -> tuple[str, list[Posting] | None, str]:
+    """Pages through a Workday site's newest roles. A refusal ("too many requests") skips the site this time."""
+    tenant, wd, site = board.token.split("|")
+    api = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
+    pages: list[dict] = []
+    try:
+        for page in range(WORKDAY_PAGES):
+            res = client.post(api, json={"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": ""})
+            if res.status_code == 429:
+                return "rate limited", None, ""
+            res.raise_for_status()
+            pages.append(res.json())
+            if len(pages[-1].get("jobPostings") or []) < 20 or (page + 1) * 20 >= pages[-1].get("total", 0):
+                return "ok", connectors.workday(pages, board.token), ""
+            time.sleep(1)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+        return f"{type(error).__name__}: {str(error)[:120]}", None, ""
+    return "partial", connectors.workday(pages, board.token), ""
+
+
 def fetch(client: httpx.Client, board: Board, etag: str) -> tuple[str, list[Posting] | None, str]:
     """Returns (status, postings, etag). Status is "ok", "unchanged" or an error message."""
+    if board.source == "workday":
+        return fetch_workday(client, board)
     url, read = CONNECTORS[board.source]
     headers = {"If-None-Match": etag} if etag else {}
     for attempt in range(3):
@@ -147,13 +191,20 @@ def merge(state: dict, boards: list[Board], results: list, now: datetime) -> tup
                         if not known:
                             # On a board's first crawl every job is merely "found", not newly opened.
                             event("opened" if old else "found", job)
-                for gone in before.keys() - jobs.keys():
-                    event("closed", before[gone])
+                if status == "partial":
+                    # Only the newest pages were read: older roles are kept for 30 days, not called closed.
+                    for key in before.keys() - jobs.keys():
+                        when = before[key]["postedAt"] or before[key]["firstSeen"]
+                        if when and (now - datetime.fromisoformat(when.replace("Z", "+00:00"))).days < 30:
+                            jobs[key] = before[key]
+                else:
+                    for gone in before.keys() - jobs.keys():
+                        event("closed", before[gone])
             except Exception as error:  # one board's odd data must not stop the whole feed
                 del events[mark:]
                 jobs, postings, etag = before, None, (old or {}).get("etag", "")
                 status = f"unreadable: {type(error).__name__}: {str(error)[:100]}"
-        checked = at if status in ("ok", "unchanged") else (old or {}).get("checked", "")
+        checked = at if status in ("ok", "unchanged", "partial") else (old or {}).get("checked", "")
         # A board first seen while it was failing has no baseline yet.
         if old or postings is not None:
             new_state["boards"][board.key] = {
@@ -262,7 +313,9 @@ def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Emb
         "open": sum(len(e["jobs"]) for e in state["boards"].values()),
         "checked": {key: r["checked"] for key, r in report.items()},
         "vectors": vectors,
-        "failed": sorted(k for k, r in report.items() if r["status"] not in ("ok", "unchanged")),
+        "failed": sorted(
+            k for k, r in report.items() if r["status"] not in ("ok", "unchanged", "partial", "resting", "rate limited")
+        ),
     }
     (out / "index.json").write_text(json.dumps(index, separators=(",", ":")))
     return index
@@ -287,9 +340,15 @@ def run(
     current = state.get("rules") == RULES
     etags = {k: v.get("etag", "") for k, v in state.get("boards", {}).items()} if current else {}
     with ThreadPoolExecutor(max_workers=16) as pool:
-        results = list(pool.map(lambda b: fetch(client, b, etags.get(b.key, "")), boards))
+        slow = pool.submit(fetch_workdays, client, [b for b in boards if b.source == "workday"], state)
+        fast = [b for b in boards if b.source != "workday"]
+        found = dict(
+            zip((b.key for b in fast), pool.map(lambda b: fetch(client, b, etags.get(b.key, "")), fast), strict=True)
+        )
+        found |= slow.result()
+    results = [found[b.key] for b in boards]
     new_state, events, report = merge(state, boards, results, now)
-    if not any(r["status"] in ("ok", "unchanged") for r in report.values()):
+    if not any(r["status"] in ("ok", "unchanged", "partial") for r in report.values()):
         raise RuntimeError("Every board failed, so the previous feed is left in place.")
     index = write_shards(new_state, report, out, now, embed)
     write_history(events, state_dir / f"events-{now:%Y-%m-%d}.parquet")
