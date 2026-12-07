@@ -11,7 +11,7 @@ The aim is that a person finds every open role they could apply for here, and ap
   hand (`companies.json`) or found through public job lists (`discovered.json`, decision 0006).
 - **Workday is read gently.** Its sites throttle by caller across all companies, so they are read one request at a
   time, two seconds apart, at most 150 sites a run, the sites checked longest ago first. Each visit reads a site's
-  newest 20 roles. The first "too many requests" ends Workday reading for that run. Roles past the newest 20 are kept
+  newest 20 roles. A site that answers "too many requests" is skipped; three in a row end Workday reading for that run. Roles past the newest 20 are kept
   for 30 days rather than marked closed. At two runs an hour, each of about 1,700 sites is read every six hours.
 - **No LinkedIn, Indeed or Glassdoor.** LinkedIn's robots.txt disallows all crawlers without written permission and its
   user agreement forbids scraping; Indeed and Glassdoor have similar terms and no free API for reading jobs. Most of

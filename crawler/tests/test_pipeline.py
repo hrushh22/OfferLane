@@ -289,20 +289,19 @@ def test_workday_dates_and_partial_lists_keep_older_roles():
     assert not [e for e in events if e["event"] == "closed"]
 
 
-def test_workday_sites_are_read_oldest_first_and_stop_at_a_refusal(monkeypatch):
+def test_workday_sites_are_read_oldest_first_and_stop_after_three_refusals(monkeypatch):
     from feed import pipeline
 
     monkeypatch.setattr(pipeline, "WORKDAY_PAUSE", 0)
-    sites = [Board("workday", f"t{i}|wd1|s", f"T{i}") for i in range(3)]
-    state = {
-        "boards": {sites[0].key: {"checked": "2026-01-10T00:00:00Z"}, sites[1].key: {"checked": "2026-01-01T00:00:00Z"}}
-    }
+    sites = [Board("workday", f"t{i}|wd1|s", f"T{i}") for i in range(6)]
+    state = {"boards": {s.key: {"checked": f"2026-01-0{i + 1}T00:00:00Z"} for i, s in enumerate(sites)}}
     asked = []
 
     def handle(request):
         asked.append(request.url.host.split(".")[0])
-        return httpx.Response(429 if len(asked) == 2 else 200, json={"total": 0, "jobPostings": []})
+        return httpx.Response(200 if len(asked) == 2 else 429, json={"total": 0, "jobPostings": []})
 
     found = pipeline.fetch_workdays(httpx.Client(transport=httpx.MockTransport(handle)), sites, state)
-    assert asked == ["t2", "t1"]  # never checked, then checked longest ago; the refusal stops the rest
-    assert [found[s.key][0] for s in sites] == ["resting", "rate limited", "ok"]
+    assert asked == ["t0", "t1", "t2", "t3", "t4"]  # checked longest ago first; one refusal is skipped, three stop
+    statuses = [found[s.key][0] for s in sites]
+    assert statuses == ["rate limited", "ok", "rate limited", "rate limited", "rate limited", "resting"]
