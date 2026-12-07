@@ -218,3 +218,41 @@ def test_employer_key_and_h1b_lookup():
     assert enrich.employer_key("Stripe, Inc.") == enrich.employer_key("STRIPE") == "stripe"
     assert enrich.employer_key("Johnson & Johnson Co.") == "johnson and johnson"
     assert json.loads(open("feed/h1b.json").read())["stripe"] > 0
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Software Engineer, New Grad 2027", "software"),
+        ("Machine Learning Engineer, Ads", "ai-data"),
+        ("Data Analyst Intern", "ai-data"),
+        ("Senior FPGA Design Engineer", "hardware"),
+        ("Associate Product Manager", "product"),
+        ("Quantitative Researcher", "quant"),
+        ("Technical Recruiter, Machine Learning", ""),
+        ("Barista", ""),
+    ],
+)
+def test_family(title, expected):
+    assert enrich.family(title) == expected
+
+
+def test_found_boards_keep_only_tech_roles():
+    found = Board("greenhouse", "acme", "Acme", tech_only=True)
+    sales = Posting("1", "Account Executive", "u", "Austin, TX", False, "", "")
+    code = Posting("2", "Backend Software Engineer", "u", "Austin, TX", False, "", "")
+    assert to_job(found, sales, "x") is None
+    assert to_job(found, code, "x")["family"] == "software"
+    assert to_job(BOARD, sales, "x")["family"] == ""
+
+
+def test_a_board_with_odd_data_fails_alone():
+    from feed.pipeline import merge
+
+    good = Board("greenhouse", "good", "Good")
+    odd = Board("greenhouse", "odd", "Odd")
+    fine = Posting("1", "Software Engineer", "u", None, False, None, None)  # nulls are read as empty text
+    broken = Posting("2", "Software Engineer", "u", "Austin, TX", False, "", "", salary=None)
+    state, _, report = merge({}, [good, odd], [("ok", [fine], ""), ("ok", [broken], "")], NOW)
+    assert report[good.key]["status"] == "ok" and report[odd.key]["status"].startswith("unreadable")
+    assert odd.key not in state["boards"]

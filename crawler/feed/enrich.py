@@ -64,6 +64,42 @@ def skills(text: str) -> list[str]:
     return [name for name in SKILLS if _PATTERNS[name].search(text)]
 
 
+_FAMILIES = (
+    (
+        "",
+        r"recruit|sales|account (executive|manager)|counsel|attorney|legal|paralegal|barista|janitor|welder|"
+        r"construction|facilities|technician|customer success|talent|people partner",
+    ),
+    ("quant", r"\bquant(itative)?\b|\btrader\b"),
+    (
+        "ai-data",
+        r"machine learning|\bML\b|\bAI\b|artificial intelligence|data scien|data engineer|data analy|"
+        r"analytics|\bLLM\b|deep learning|computer vision|\bNLP\b|research scientist|applied scientist|"
+        r"perception|business intelligence|\bBI\b|data platform|data infrastructure",
+    ),
+    (
+        "hardware",
+        r"hardware|electrical|electronics?|\bFPGA\b|\bASIC\b|silicon|\bchip\b|\bRF\b|firmware|embedded|"
+        r"design verification|physical design|analog|mixed.signal|\bPCB\b|semiconductor|robotics|"
+        r"mechatronics|controls engineer|avionics",
+    ),
+    ("product", r"product manag|product owner|\bAPM\b|technical program manag|\bTPM\b"),
+    (
+        "software",
+        r"software|developer|\bSWE\b|back.?end|front.?end|full.?stack|devops|\bSRE\b|site reliability|"
+        r"platform engineer|infrastructure engineer|cloud engineer|security engineer|\bmobile\b|\bios\b|"
+        r"android|web engineer|systems engineer|forward deployed|solutions engineer|\bQA\b|test engineer|"
+        r"automation engineer|member of technical staff|new grad|engineer (i|ii|iii|1|2)\b",
+    ),
+)
+_FAMILY_PATTERNS = [(name, re.compile(pattern, re.I)) for name, pattern in _FAMILIES]
+
+
+def family(title: str) -> str:
+    """The kind of tech role a title names, the way new-grad job lists group them; empty for anything else."""
+    return next((name for name, pattern in _FAMILY_PATTERNS if pattern.search(title)), "")
+
+
 def seniority(title: str) -> str:
     rules = (
         ("intern", r"\bintern(ship)?\b|\bco-?op\b"),

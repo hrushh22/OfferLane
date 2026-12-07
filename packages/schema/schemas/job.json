@@ -14,6 +14,7 @@
     "location": { "type": "string" },
     "remote": { "type": "boolean" },
     "seniority": { "type": "string", "enum": ["intern", "new-grad", "junior", "mid", "senior", "staff", "manager"] },
+    "family": { "type": "string", "enum": ["", "software", "ai-data", "hardware", "product", "quant"], "description": "Kind of tech role, read from the title; empty for other roles." },
     "salaryMin": { "type": "integer", "minimum": 0, "description": "US dollars a year; 0 if not stated." },
     "salaryMax": { "type": "integer", "minimum": 0 },
     "skills": { "type": "array", "items": { "type": "string" } },

@@ -11,6 +11,7 @@ import { fitOnePage, toPdf, type Pdf } from "../lib/tailor/pdf";
 import { draftResume, update, type Resume } from "../lib/tailor/plan";
 import { readBack, type ReadBack } from "../lib/tailor/readback";
 import { unsupported } from "../lib/tailor/verify";
+import { checkResume } from "../lib/tailor/check";
 import type { Vault } from "../lib/vault/db";
 
 function save(name: string, data: BlobPart, type: string) {
@@ -44,6 +45,7 @@ export function Tailor({ vault, read = pdfLines }: { vault: Vault; read?: (data:
   const facts = current.items.map((i) => `${i.text} ${i.title} ${i.organisation}`);
   const found = resume ? explain(asked, current.lane.id, data) : undefined;
   const bullets = resume?.sections.flatMap((s) => s.entries.flatMap((e) => e.bullets)) ?? [];
+  const advice = resume ? checkResume(resume, job, current.items.filter((i) => i.kind === "skill").map((i) => i.text)) : [];
   const flagged = bullets.filter((b) => b.include && unsupported(b.text, b.source, facts).length > 0).length;
 
   async function run(task: () => Promise<void>) {
@@ -177,6 +179,7 @@ export function Tailor({ vault, read = pdfLines }: { vault: Vault; read?: (data:
                               </p>
                             )}
                             {claims.length > 0 && <p role="alert" className="pl-6 text-xs">⚠ Not backed by your resume: {claims.join(", ")}</p>}
+                            {b.include && advice.filter((f) => f.bullet === b.id).map((f) => <p key={f.rule} className="pl-6 text-xs text-muted">{f.text}</p>)}
                           </li>
                         );
                       })}
@@ -187,6 +190,15 @@ export function Tailor({ vault, read = pdfLines }: { vault: Vault; read?: (data:
             ))}
           </Card>
 
+          {advice.some((f) => !f.bullet) && (
+            <Card className="space-y-1 text-sm">
+              <h3 className="font-medium">Resume check</h3>
+              <ul className="list-disc space-y-1 pl-5">
+                {advice.filter((f) => !f.bullet).map((f) => <li key={f.text}>{f.text}</li>)}
+              </ul>
+              <p className="text-xs text-muted">{advice.filter((f) => f.bullet).length} notes on single lines are shown under them. Fixed rules, run in your browser.</p>
+            </Card>
+          )}
           <Card className="space-y-2 text-sm">
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => void run(() => finish(resume, false))} disabled={busy}>
