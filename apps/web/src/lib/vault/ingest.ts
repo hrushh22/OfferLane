@@ -2,6 +2,7 @@ import type { Lane, VaultItem } from "@offerlane/schema";
 import type { Line } from "../resume/parse";
 import { parseResume, type Draft } from "../resume/parse";
 import type { Vault } from "./db";
+import { fillBlanks, getProfile, guessContact, titlesFrom } from "./profile";
 
 const norm = (text: string) => text.toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim();
 
@@ -20,7 +21,7 @@ export function itemId(draft: Pick<Draft, "kind" | "organisation" | "text">): st
 export const laneName = (file: string) => file.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s*\b(resume|cv)\b\s*/gi, " ").trim() || "Resume";
 
 /** Stores drafts from one source, merging them into facts already known. Returns their ids. */
-async function putItems(vault: Vault, document: string, drafts: Draft[]): Promise<string[]> {
+export async function putItems(vault: Vault, document: string, drafts: Draft[]): Promise<string[]> {
   const ids: string[] = [];
   for (const { line, ...draft } of drafts) {
     const id = itemId(draft);
@@ -49,20 +50,21 @@ export async function addToLane(vault: Vault, laneId: string, document: string, 
 
 /** Takes a fact out of a lane. The vault drops it once no lane uses it. */
 export async function removeFromLane(vault: Vault, laneId: string, itemId: string): Promise<void> {
-  await vault.transaction("rw", vault.items, vault.lanes, async () => {
+  await vault.transaction("rw", [vault.items, vault.lanes, vault.profile], async () => {
     const lane = await vault.lanes.get(laneId);
     if (!lane) return;
     await vault.lanes.put({ ...lane, itemIds: lane.itemIds.filter((id) => id !== itemId) });
-    if (!(await vault.lanes.toArray()).some((l) => l.itemIds.includes(itemId))) await vault.items.delete(itemId);
+    const used = (await vault.lanes.toArray()).some((l) => l.itemIds.includes(itemId)) || (await getProfile(vault)).itemIds.includes(itemId);
+    if (!used) await vault.items.delete(itemId);
   });
 }
 
 /** Deletes a lane, the facts only it used, and resume text nothing refers to any more. */
 export async function deleteLane(vault: Vault, laneId: string): Promise<void> {
-  await vault.transaction("rw", vault.documents, vault.items, vault.lanes, async () => {
+  await vault.transaction("rw", [vault.documents, vault.items, vault.lanes, vault.profile], async () => {
     await vault.lanes.delete(laneId);
     const lanes = await vault.lanes.toArray();
-    const used = new Set(lanes.flatMap((l) => l.itemIds));
+    const used = new Set([...lanes.flatMap((l) => l.itemIds), ...(await getProfile(vault)).itemIds]);
     await vault.items.filter((i) => !used.has(i.id)).delete();
     const cited = new Set((await vault.items.toArray()).flatMap((i) => i.sources.map((s) => s.document)));
     for (const l of lanes) cited.add(l.baseDocument);
@@ -74,15 +76,17 @@ export async function deleteLane(vault: Vault, laneId: string): Promise<void> {
 export async function ingest(vault: Vault, document: string, lines: Line[], name = laneName(document)): Promise<Lane> {
   const parsed = parseResume(lines);
   if (parsed.items.length === 0) throw new Error(`No resume sections found in ${document}. A scanned image has no text to read.`);
-  return vault.transaction("rw", vault.documents, vault.items, vault.lanes, async () => {
+  return vault.transaction("rw", [vault.documents, vault.items, vault.lanes, vault.profile], async () => {
     await vault.documents.put({ name: document, lines: lines.map((l) => l.text), parsed: parsed.items });
     const ids = await putItems(vault, document, parsed.items);
     const existing = await vault.lanes.where("name").equals(name).first();
+    await vault.profile.put(fillBlanks(await getProfile(vault), guessContact(lines.map((l) => l.text))));
+    const items = (await vault.items.bulkGet(ids)).filter((i) => i !== undefined);
     const lane: Lane = {
       id: existing?.id ?? crypto.randomUUID(),
       name,
       baseDocument: document,
-      targetTitles: existing?.targetTitles ?? [name],
+      targetTitles: existing?.targetTitles ?? titlesFrom(items),
       itemIds: ids,
       rules: existing?.rules ?? ["One page", "Never change job titles"],
       filters: existing?.filters ?? { locations: ["United States"], remote: true, needsSponsorship: false, newGrad: false },
