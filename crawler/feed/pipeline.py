@@ -102,17 +102,18 @@ WORKDAY_PAGES = 1  # the newest 20 roles of a site on each visit
 
 
 def fetch_workdays(client: httpx.Client, boards: list[Board], state: dict) -> dict[str, tuple]:
-    """Reads Workday sites one after another, and stops at the first refusal so the rest wait for the next run."""
+    """Reads Workday sites one after another. Some companies refuse unknown callers, so one refusal only skips that
+    site; three in a row mean Workday is throttling this caller, and the rest wait for the next run."""
     known = state.get("boards", {})
     order = sorted(boards, key=lambda b: known.get(b.key, {}).get("checked", ""))
     results: dict[str, tuple] = {}
-    stopped = False
+    refused = 0
     for i, board in enumerate(order):
-        if stopped or i >= WORKDAY_BUDGET:
+        if refused >= 3 or i >= WORKDAY_BUDGET:
             results[board.key] = ("resting", None, "")
             continue
         results[board.key] = fetch_workday(client, board)
-        stopped = results[board.key][0] == "rate limited"
+        refused = refused + 1 if results[board.key][0] == "rate limited" else 0
         time.sleep(WORKDAY_PAUSE)
     return results
 
