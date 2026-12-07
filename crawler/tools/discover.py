@@ -32,6 +32,8 @@ BOARD_LINKS = {
     "ashby": r"jobs\.ashbyhq\.com/([A-Za-z0-9_.-]+)",
     "smartrecruiters": r"(?:jobs|careers)\.smartrecruiters\.com/([A-Za-z0-9_-]+)",
     "workable": r"apply\.workable\.com/([A-Za-z0-9_-]+)",
+    # tenant, cluster and site: acme.wd5.myworkdayjobs.com/en-US/Careers
+    "workday": r"([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([A-Za-z0-9_-]+)",
 }
 NOT_A_BOARD = {"embed", "jobs", "job", "api", "v1", "j"}
 
@@ -70,7 +72,8 @@ def candidates(pairs: list[tuple[str, str]]) -> dict[str, Board]:
         for source, pattern in BOARD_LINKS.items():
             match = re.search(pattern, link)
             if match and match.group(1).lower() not in NOT_A_BOARD:
-                board = Board(source, match.group(1), company or match.group(1))
+                token = "|".join(match.groups())
+                board = Board(source, token, company or match.group(1))
                 found.setdefault(f"{source}:{board.token.lower()}", board)
     return found
 
@@ -81,8 +84,12 @@ def main() -> None:
     with httpx.Client(timeout=30, headers={"User-Agent": "job-feed-crawler/0.1"}) as client:
         found = {k: b for k, b in candidates(links(client)).items() if k not in chosen}
         print(f"{len(found)} boards to check")
+        # Workday sites are not checked here: they refuse bursts of requests.
+        # The crawler reads them slowly and skips dead ones.
         with ThreadPoolExecutor(max_workers=16) as pool:
-            results = list(pool.map(lambda b: fetch(client, b, ""), found.values()))
+            results = list(
+                pool.map(lambda b: ("ok", [b], "") if b.source == "workday" else fetch(client, b, ""), found.values())
+            )
     live = [b for b, (status, postings, _) in zip(found.values(), results, strict=True) if status == "ok" and postings]
     rows = sorted(
         ({"source": b.source, "token": b.token, "company": b.company} for b in live), key=lambda r: r["company"].lower()
