@@ -41,10 +41,10 @@ def shard(folder, name: str) -> list:
 
 def test_shards_by_age_and_matches_the_shared_schema(tmp_path):
     jobs = [posting(1, "Software Engineer", 0.5), posting(2, "Senior Data Engineer", 30), posting(3, "Old Role", 900),
-            posting(4, "Engineer", 2, "Berlin, Germany")]  # fmt: skip
+            posting(4, "Engineer", 2, "Berlin, Germany"), posting(5, "Software Engineer Intern", 2000)]  # fmt: skip
     index = run([BOARD], tmp_path / "state", tmp_path / "out", client(jobs), NOW)
-    assert index["shards"] == {"h1": 1, "h24": 0, "h48": 1, "d7": 0}
-    assert index["open"] == 3  # the Berlin job is out of scope; the old one is open but older than a week
+    assert index["shards"] == {"h1": 1, "h24": 0, "h48": 1, "d7": 0, "d30": 0, "early": 1}
+    assert index["open"] == 4  # the Berlin job is out of scope; the old role is past 30 days and not early career
     job = shard(tmp_path / "out", "h48")[0]
     schema = json.loads(open(SCHEMA).read())
     assert set(schema["required"]) <= set(job) <= set(schema["properties"])

@@ -34,7 +34,7 @@ describe("feed", () => {
     const ids = (levels: string[]) => filter(set, windows[1], { query: "", remoteOnly: false, levels }, now).map((j) => j.id);
     expect(ids([])).toEqual(["a", "b", "c", "d", "e"]);
     expect(ids(["summer"])).toEqual(["a"]);
-    expect(ids(["coop", "newgrad"])).toEqual(["a", "b", "c"]);
+    expect(ids(["coop", "newgrad"])).toEqual(["b", "c"]); // a summer internship is not a new-grad role
     expect(ids(["seniorstaff", "manager"])).toEqual(["d", "e"]);
   });
   it("ranks by the chosen lane, finds the best lane and points out a better one", () => {

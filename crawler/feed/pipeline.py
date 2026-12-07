@@ -19,7 +19,7 @@ from feed import enrich
 from feed.connectors import CONNECTORS, Posting
 
 # Raise this when the way jobs are read changes, so that unchanged boards are read again.
-RULES = 4
+RULES = 5
 
 HN_SEARCH = (
     "https://hn.algolia.com/api/v1/search_by_date?query=%22Ask%20HN%3A%20Who%20is%20hiring%22"
@@ -27,7 +27,9 @@ HN_SEARCH = (
 )
 
 # Shard name -> upper age limit in hours. A job sits in the first shard whose limit it is under.
-SHARDS = (("h1", 1), ("h24", 24), ("h48", 48), ("d7", 168))
+SHARDS = (("h1", 1), ("h24", 24), ("h48", 48), ("d7", 168), ("d30", 720))
+# Internships and new-grad roles open months ahead and stay open, so those still open past 30 days go here.
+EARLY = "early"
 HISTORY = pa.schema(
     [(n, pa.string()) for n in ("at", "event", "id", "company", "title", "location", "posted_at", "first_seen")]
 )
@@ -217,7 +219,7 @@ H1B = json.loads((Path(__file__).parent / "h1b.json").read_text())
 
 
 def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Embed | None = None) -> dict:
-    shards: dict[str, list] = {name: [] for name, _ in SHARDS}
+    shards: dict[str, list] = {name: [] for name, _ in SHARDS} | {EARLY: []}
     seen: set = set()
     by_company: dict[tuple[str, str], list[dict]] = {}
     for entry in state["boards"].values():
@@ -228,9 +230,9 @@ def write_shards(state: dict, report: dict, out: Path, now: datetime, embed: Emb
             if filings := H1B.get(enrich.employer_key(job["company"])):
                 job["h1b"] = filings
             age = age_hours(job, entry["baseline"], now)
-            if age is None:
-                continue
-            name = next((n for n, limit in SHARDS if age < limit), None)
+            name = next((n for n, limit in SHARDS if age is not None and age < limit), None)
+            if not name and job["seniority"] in ("intern", "new-grad", "junior"):
+                name = EARLY
             # The same opening listed twice (or on two boards) is shown once.
             same = (job["company"].lower(), job["title"].lower(), job["location"].lower())
             if not name or same in seen:
