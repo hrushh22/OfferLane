@@ -9,11 +9,12 @@ import { Lanes } from "./pages/Lanes";
 
 afterEach(cleanup);
 
-it("shows the views and the API status", () => {
+it("shows the views, explains the backup and hides the API card without an address", () => {
   render(<App />);
   expect(screen.getByRole("heading", { level: 1, name: "OfferLane" })).toBeDefined();
   expect(screen.getAllByRole("button", { name: /^(resumes|jobs|tailor|tracker)$/ })).toHaveLength(4);
-  expect(screen.getByRole("heading", { name: "API" })).toBeDefined();
+  expect(screen.getByText("What is this, and why would I use it?")).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "API" })).toBeNull();
 });
 
 it("starts with only the upload box, with no demo or resume list", async () => {

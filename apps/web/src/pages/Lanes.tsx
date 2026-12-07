@@ -166,6 +166,36 @@ export function Lanes({ vault }: { vault: Vault }) {
 
       <Card className="space-y-2">
         <h2 className="text-sm font-medium">Encrypted backup</h2>
+        <p className="text-sm text-muted">Save a locked copy of everything, so you never lose it.</p>
+        <details className="rounded-lg border border-line px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">What is this, and why would I use it?</summary>
+          <div className="mt-2 space-y-2 text-muted">
+            <p>
+              OfferLane has no accounts and no server. Your resumes, your lanes, your Good fit / Not for me ratings
+              and your tracker live only in this browser, on this computer.
+            </p>
+            <p>
+              That keeps them private, but they are lost if you clear your browser data, use a private window, or move
+              to another computer or browser. A backup is one file you keep, so you can bring everything back.
+            </p>
+            <p className="font-medium text-text">To make a backup</p>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Type a passphrase of 8 or more characters. It works like a password for the file.</li>
+              <li>Click Download. A file called offerlane-backup.json is saved.</li>
+              <li>Keep the file somewhere safe, such as Google Drive or an email to yourself.</li>
+            </ol>
+            <p className="font-medium text-text">To bring it back</p>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Open OfferLane on the new computer or browser.</li>
+              <li>Type the same passphrase first, then choose the file next to Restore.</li>
+            </ol>
+            <p>
+              The file is locked with your passphrase, so nobody can read it without it, not even us. Write the
+              passphrase down: if you forget it, the backup cannot be opened. Make a new backup after big changes,
+              such as adding a resume or updating your tracker.
+            </p>
+          </div>
+        </details>
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="password"

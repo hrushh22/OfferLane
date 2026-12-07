@@ -37,9 +37,11 @@ export function App() {
       <div className="mt-6">
         {view === "jobs" ? <Feed vault={vault} /> : view === "tailor" ? <Tailor vault={vault} /> : view === "tracker" ? <Tracker vault={vault} /> : <Lanes vault={vault} />}
       </div>
-      <div className="mt-4">
-        <ApiStatus base={import.meta.env.VITE_API_BASE ?? ""} />
-      </div>
+      {import.meta.env.VITE_API_BASE && (
+        <div className="mt-4">
+          <ApiStatus base={import.meta.env.VITE_API_BASE} />
+        </div>
+      )}
       <footer className="mt-10 text-sm text-muted">
         <a className="underline" href="https://github.com/hrushh22/OfferLane">
           Source on GitHub
