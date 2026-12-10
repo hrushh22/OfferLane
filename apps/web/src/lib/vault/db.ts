@@ -55,6 +55,15 @@ export interface Profile {
   itemIds: string[]; // facts from GitHub, ORCID, BibTeX or LinkedIn, shared by every resume
 }
 
+/** One practice interview: what was asked, what you answered and the feedback. */
+export interface SavedInterview {
+  id: string;
+  at: string;
+  title: string; // role and company
+  score: number; // out of 5
+  text: string; // the full report
+}
+
 export class Vault extends Dexie {
   documents!: EntityTable<ResumeDocument, "name">;
   items!: EntityTable<VaultItem, "id">;
@@ -62,6 +71,7 @@ export class Vault extends Dexie {
   labels!: EntityTable<Label, "key">;
   applications!: EntityTable<Application, "id">;
   profile!: EntityTable<Profile, "id">;
+  interviews!: EntityTable<SavedInterview, "id">;
 
   constructor(name = "offerlane") {
     super(name);
@@ -85,5 +95,6 @@ export class Vault extends Dexie {
         }
         if (imported.size > 0) await tx.table("profile").put({ ...emptyProfile(), itemIds: [...imported] });
       });
+    this.version(5).stores({ interviews: "id, at" });
   }
 }

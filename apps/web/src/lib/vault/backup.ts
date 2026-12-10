@@ -45,6 +45,7 @@ const contents = z.object({
       }),
     )
     .default([]),
+  interviews: z.array(z.object({ id: z.string(), at: z.string(), title: z.string(), score: z.number(), text: z.string() })).default([]),
 });
 
 const ITERATIONS = 600_000;
@@ -63,7 +64,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array<ArrayBuffer>) {
 /** The whole vault as one file, encrypted with AES-256-GCM under a passphrase (PBKDF2-SHA-256). */
 export async function exportBackup(vault: Vault, passphrase: string): Promise<string> {
   if (passphrase.length < 8) throw new Error("Use a passphrase of at least 8 characters.");
-  const data = { documents: await vault.documents.toArray(), items: await vault.items.toArray(), lanes: await vault.lanes.toArray(), labels: await vault.labels.toArray(), applications: await vault.applications.toArray(), profile: await vault.profile.toArray() };
+  const data = { documents: await vault.documents.toArray(), items: await vault.items.toArray(), lanes: await vault.lanes.toArray(), labels: await vault.labels.toArray(), applications: await vault.applications.toArray(), profile: await vault.profile.toArray(), interviews: await vault.interviews.toArray() };
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await deriveKey(passphrase, salt), new TextEncoder().encode(JSON.stringify(data)));
@@ -80,13 +81,14 @@ export async function importBackup(vault: Vault, file: string, passphrase: strin
   } catch {
     throw new Error("Wrong passphrase, or this is not an OfferLane backup.");
   }
-  await vault.transaction("rw", [vault.documents, vault.items, vault.lanes, vault.labels, vault.applications, vault.profile], async () => {
-    await Promise.all([vault.documents.clear(), vault.items.clear(), vault.lanes.clear(), vault.labels.clear(), vault.applications.clear(), vault.profile.clear()]);
+  await vault.transaction("rw", [vault.documents, vault.items, vault.lanes, vault.labels, vault.applications, vault.profile, vault.interviews], async () => {
+    await Promise.all([vault.documents.clear(), vault.items.clear(), vault.lanes.clear(), vault.labels.clear(), vault.applications.clear(), vault.profile.clear(), vault.interviews.clear()]);
     await vault.documents.bulkPut(data.documents);
     await vault.items.bulkPut(data.items);
     await vault.lanes.bulkPut(data.lanes);
     await vault.labels.bulkPut(data.labels);
     await vault.applications.bulkPut(data.applications);
     await vault.profile.bulkPut(data.profile);
+    await vault.interviews.bulkPut(data.interviews);
   });
 }

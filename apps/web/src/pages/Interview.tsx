@@ -8,6 +8,7 @@ import { bodyText, type BodySummary } from "../interview/body";
 import { CameraPanel } from "../interview/CameraPanel";
 import type { CodingResult } from "../interview/coding/CodingRound";
 import { enterFullscreen, exitFullscreen, Room } from "../interview/Room";
+import { download, History } from "../interview/History";
 import { useCamera } from "../interview/useCamera";
 import { assess, CRITERIA, fullAnswer, LABELS, reportText, summarise, type Evaluation } from "../interview/evaluator";
 import { followUp, plan } from "../interview/interviewer";
@@ -89,6 +90,8 @@ export function Interview({ vault }: { vault: Vault }) {
   const stopSpeech = useRef<() => void>(() => {});
   const camera = useCamera();
   const [looks, setLooks] = useState<(BodySummary | undefined)[]>([]);
+  const session = useRef({ id: "", at: "" });
+  const reportTitle = useRef("");
   const run = useRef(0); // a restart makes replies still on the way stale
 
   useEffect(
@@ -128,6 +131,17 @@ export function Interview({ vault }: { vault: Vault }) {
     };
   }, [yourTurn, micRound]);
 
+  // Saved after every answer, so ending early or closing the tab loses nothing.
+  const report = () => {
+    const camera = looks.map((l, i) => (l ? `\nQuestion ${i + 1} on camera: ${bodyText(l)}` : "")).join("");
+    const code = coding ? `Coding round: ${codingText(coding)}\n${coding.code}\n\n` : "";
+    return code + reportText(reportTitle.current, done, results) + camera;
+  };
+  useEffect(() => {
+    if (!session.current.id || results.length === 0) return;
+    void vault.interviews.put({ ...session.current, title: reportTitle.current, score: summarise(results).overall, text: report() });
+  }, [results, coding]);
+
   if (!data) return null;
   const resume = data.resumes.find((r) => r.lane.id === laneId) ?? data.resumes[0];
   if (!resume) return <Card className="text-sm text-muted">Add a resume first, on the Profile tab.</Card>;
@@ -146,6 +160,8 @@ export function Interview({ vault }: { vault: Vault }) {
 
   async function start() {
     enterFullscreen();
+    session.current = { id: crypto.randomUUID(), at: new Date().toISOString() };
+    reportTitle.current = title;
     if (withCamera && !camera.stream) void camera.turnOn();
     setCoding(undefined);
     setMicError("");
@@ -214,6 +230,7 @@ export function Interview({ vault }: { vault: Vault }) {
   }
 
   function finish() {
+    camera.turnOff();
     exitFullscreen();
     setStage("report");
   }
@@ -221,6 +238,7 @@ export function Interview({ vault }: { vault: Vault }) {
   function leave() {
     run.current++;
     silence();
+    camera.turnOff();
     exitFullscreen();
     setBusy(false);
     setStage("setup");
@@ -246,11 +264,6 @@ export function Interview({ vault }: { vault: Vault }) {
     }
   }
 
-  function download() {
-    const url = URL.createObjectURL(new Blob([(coding ? `Coding round: ${codingText(coding)}\n${coding.code}\n\n` : "") + reportText(title, done, results) + looks.map((l, i) => (l ? `\nQuestion ${i + 1} on camera: ${bodyText(l)}` : "")).join("")], { type: "text/plain" }));
-    Object.assign(document.createElement("a"), { href: url, download: "interview-report.txt" }).click();
-    URL.revokeObjectURL(url);
-  }
 
   if (stage === "setup")
     return (
@@ -348,6 +361,7 @@ export function Interview({ vault }: { vault: Vault }) {
             {busy ? "Preparing…" : "Start interview"}
           </Button>
         </Card>
+        <History vault={vault} />
       </div>
     );
 
@@ -377,7 +391,7 @@ export function Interview({ vault }: { vault: Vault }) {
           )}
           <p className="text-muted">Scores come from simple checks on your words. Treat them as a guide, not a verdict.</p>
           <div className="flex gap-2">
-            <Button onClick={download}>Download report</Button>
+            <Button onClick={() => download(report())}>Download report</Button>
             <Button className={QUIET} onClick={leave}>
               New interview
             </Button>
