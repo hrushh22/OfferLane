@@ -10,7 +10,11 @@ export interface TestCase {
 export interface Problem {
   id: string;
   title: string;
-  difficulty: "easy" | "medium";
+  difficulty: "easy" | "medium" | "hard";
+  topics: string[];
+  approach: string;
+  complexity: { time: string; space: string };
+  tips: string[];
   statement: string[];
   examples: { input: string; output: string; note?: string }[];
   constraints: string[];
@@ -30,6 +34,11 @@ export const PROBLEMS: Problem[] = [
     id: "stable-softmax",
     title: "Stable softmax",
     difficulty: "easy",
+    topics: ["Math", "Arrays"],
+    approach:
+      "Subtract the largest logit before taking exp so nothing overflows, then divide each value by the sum. The result is unchanged because the shift cancels out.",
+    complexity: { time: "O(n)", space: "O(n)" },
+    tips: ["Do not call exp on the raw logits; large values overflow to Infinity.", "Find the maximum once, not inside the loop.", "Check a single-item list and very negative values."],
     statement: [
       "A classifier produces a list of raw scores (logits). Return the matching probabilities: p[i] = exp(x[i]) divided by the sum of exp(x[j]) over all j.",
       "The logits can be very large, so computing exp(x) directly may overflow. Your answer must stay finite. Values within 0.0001 of the expected result are accepted.",
@@ -69,6 +78,11 @@ def softmax(logits):
     id: "top-k",
     title: "Top-k retrieval",
     difficulty: "easy",
+    topics: ["Arrays", "Sorting"],
+    approach:
+      "Sort the indices by score (highest first, then smaller index) and take the first k. A heap of size k is faster when k is much smaller than n.",
+    complexity: { time: "O(n log n)", space: "O(n)" },
+    tips: ["Break ties by index, otherwise equal scores come back in the wrong order.", "Sort indices, not the scores, or you lose the positions.", "Handle k = 0, k larger than n and an empty list."],
     statement: [
       "A retriever has one similarity score per document. Return the indices of the k highest scoring documents, best first.",
       "When two documents have the same score, the one with the smaller index comes first. If k is larger than the number of documents, return all of them.",
@@ -101,6 +115,11 @@ def softmax(logits):
     id: "precision-recall",
     title: "Precision and recall",
     difficulty: "easy",
+    topics: ["Math", "Loops", "Arrays"],
+    approach:
+      "Count true positives, predicted positives and actual positives in one pass, then divide, returning 0 when a denominator is 0.",
+    complexity: { time: "O(n)", space: "O(1)" },
+    tips: ["Guard both divisions against zero.", "One pass is enough; do not scan the lists three times in nested loops.", "Compare labels as numbers, not as truthy values."],
     statement: [
       "You are given the true labels and the predicted labels of a binary classifier (1 is positive, 0 is negative). Return [precision, recall].",
       "Precision is the share of predicted positives that are correct. Recall is the share of actual positives that were found. If a denominator is zero, that value is 0.",
@@ -137,6 +156,11 @@ def softmax(logits):
     id: "moving-average",
     title: "Smoothing a loss curve",
     difficulty: "easy",
+    topics: ["Arrays", "Sliding window"],
+    approach:
+      "Keep a running sum. Add the new value, subtract the one that left the window, and divide by the number of values currently in the window.",
+    complexity: { time: "O(n)", space: "O(n)" },
+    tips: ["Re-summing the window at every step is O(n * window); keep a running sum.", "Divide by min(i + 1, window) near the start.", "Check window = 1 and a window larger than the list."],
     statement: [
       "Training loss is noisy. Return a new list where item i is the average of the last window values ending at position i.",
       "Near the start, where fewer than window values exist, average the values seen so far.",
@@ -176,6 +200,11 @@ def softmax(logits):
     id: "distinct-window",
     title: "Longest window of distinct tokens",
     difficulty: "medium",
+    topics: ["Hash map", "Sliding window", "Arrays"],
+    approach:
+      "Slide a window and remember the last index of each token. When a token repeats inside the window, move the start just past its previous position.",
+    complexity: { time: "O(n)", space: "O(n)" },
+    tips: ["Checking every slice is O(n^2) or worse and times out on large input.", "Never move the start backwards; take the maximum.", "Check an empty list and all-equal tokens."],
     statement: [
       "Given a list of token ids, return the length of the longest contiguous slice in which no token id appears twice.",
     ],
@@ -220,6 +249,11 @@ def softmax(logits):
     id: "merge-segments",
     title: "Merge speech segments",
     difficulty: "medium",
+    topics: ["Intervals", "Sorting", "Arrays"],
+    approach:
+      "Sort the segments by start, then sweep once, extending the last merged segment when the gap is within max_gap, otherwise starting a new one.",
+    complexity: { time: "O(n log n)", space: "O(n)" },
+    tips: ["Sort first; the input is in any order.", "When merging, keep the larger end, since a segment can sit inside another.", "Do not change the input list; copy before sorting."],
     statement: [
       "A voice detector returns time segments [start, end] in any order. Merge segments that overlap, or whose silence between them is at most max_gap.",
       "Return the merged segments sorted by start time.",
@@ -262,7 +296,12 @@ def softmax(logits):
   {
     id: "pipeline-order",
     title: "Order a training pipeline",
-    difficulty: "medium",
+    difficulty: "hard",
+    topics: ["Graphs", "Topological sort", "Heap"],
+    approach:
+      "Count incoming dependencies per step and start from steps with none. Always take the smallest ready step (a min-heap), and unlock its dependants. If fewer than n steps run, there is a cycle.",
+    complexity: { time: "O((n + m) log n)", space: "O(n + m)" },
+    tips: ["Detect a cycle by comparing the order length to n.", "Use a min-heap, not a re-sort, to pick the smallest ready step.", "A step that depends on itself is a cycle."],
     statement: [
       "A pipeline has n steps numbered 0 to n - 1. Each dependency [a, b] means step a must finish before step b starts.",
       "Return an order that runs every step once. Whenever several steps are ready, pick the smallest number first. If the dependencies contain a cycle, return an empty list.",
@@ -323,7 +362,12 @@ def pipeline_order(n, deps):
   {
     id: "pair-merging",
     title: "Tokenizer pair merging",
-    difficulty: "medium",
+    difficulty: "hard",
+    topics: ["Strings", "Hash map", "Simulation"],
+    approach:
+      "Each round, count adjacent pairs in a map, pick the highest count (first seen wins ties), stop if no pair appears twice, then rebuild the list merging left to right without overlap.",
+    complexity: { time: "O(rounds * n)", space: "O(n)" },
+    tips: ["Break ties by first appearance; a plain max may pick a later pair.", "Skip the next token after a merge so merges do not overlap.", "Stop when the best count is below 2, and handle rounds = 0."],
     statement: [
       "Subword tokenizers are built by merging frequent neighbours. Starting from a list of string tokens, repeat up to rounds times:",
       "1. Count every adjacent pair of tokens. 2. Take the pair with the highest count; on a tie, the pair that appears first. 3. Replace its occurrences, scanning left to right without overlap, with the two strings joined.",
