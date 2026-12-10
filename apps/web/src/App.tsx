@@ -1,16 +1,20 @@
 import type { Job } from "@offerlane/schema";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ApiStatus } from "./components/ApiStatus";
 import { Vault } from "./lib/vault/db";
 import { Feed } from "./pages/Feed";
+import { Insights } from "./pages/Insights";
 import { Profile } from "./pages/Profile";
 import { Tailor } from "./pages/Tailor";
 import { Tracker } from "./pages/Tracker";
 
+// The interview page brings in the 3D library, so it loads only when opened.
+const Interview = lazy(() => import("./pages/Interview").then((m) => ({ default: m.Interview })));
 const vault = new Vault();
+const views = ["profile", "jobs", "tailor", "tracker", "interview", "insights"] as const;
 
 export function App() {
-  const [view, setView] = useState<"profile" | "jobs" | "tailor" | "tracker">("profile");
+  const [view, setView] = useState<(typeof views)[number]>("profile");
   const [tailoring, setTailoring] = useState<{ key: string; laneId?: string; text: string }>();
   const tailor = (job: Job, laneId?: string) => {
     const lines = [`${job.title} at ${job.company}`, job.location, job.url, job.skills.length ? `Skills named in the ad: ${job.skills.join(", ")}` : ""];
@@ -29,7 +33,7 @@ export function App() {
           </div>
         </div>
       <nav className="flex flex-wrap gap-1.5" aria-label="Views">
-        {(["profile", "jobs", "tailor", "tracker"] as const).map((v) => (
+        {views.map((v) => (
           <button
             key={v}
             type="button"
@@ -43,7 +47,7 @@ export function App() {
       </nav>
       </header>
       <div className="mt-6">
-        {view === "jobs" ? <Feed vault={vault} onTailor={tailor} /> : view === "tailor" ? <Tailor key={tailoring?.key} vault={vault} start={tailoring} /> : view === "tracker" ? <Tracker vault={vault} /> : <Profile vault={vault} />}
+        {view === "jobs" ? <Feed vault={vault} onTailor={tailor} /> : view === "tailor" ? <Tailor key={tailoring?.key} vault={vault} start={tailoring} /> : view === "tracker" ? <Tracker vault={vault} /> : view === "insights" ? <Insights /> : view === "interview" ? <Suspense fallback={<p className="text-sm text-muted">Loading the interview room…</p>}><Interview vault={vault} /></Suspense> : <Profile vault={vault} />}
       </div>
       {import.meta.env.VITE_API_BASE && (
         <div className="mt-4">
@@ -54,7 +58,7 @@ export function App() {
         <a className="underline" href="https://github.com/hrushh22/OfferLane">
           Source on GitHub
         </a>{" "}
-        · MIT licence · Coming next: interview practice with feedback
+        · MIT licence
       </footer>
     </main>
   );

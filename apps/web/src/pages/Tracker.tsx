@@ -2,6 +2,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useState, type FormEvent } from "react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
+import { download, fileName } from "../lib/tailor/download";
+import { shrinkToFit } from "../lib/tailor/pdf";
 import { STAGES, save, setStage } from "../lib/tracker";
 import type { Application, Vault } from "../lib/vault/db";
 
@@ -11,6 +13,21 @@ export function Tracker({ vault }: { vault: Vault }) {
   const all = useLiveQuery(() => vault.applications.toArray(), [vault]);
   const lanes = useLiveQuery(() => vault.lanes.orderBy("name").toArray(), [vault]);
   const [draft, setDraft] = useState({ title: "", company: "", url: "" });
+  const [stage, setStageShown] = useState("");
+  const [lane, setLaneShown] = useState<string>();
+  const [error, setError] = useState("");
+  const used = [...new Set((all ?? []).map((a) => a.lane))].sort();
+  const shown = (all ?? []).filter((a) => (!stage || a.stage === stage) && (lane === undefined || a.lane === lane));
+
+  async function pdf(a: Application) {
+    setError("");
+    try {
+      const made = await shrinkToFit(a.tailored!.resume);
+      download(`${fileName(`${a.company} ${a.title}`)}.pdf`, made.pdf.bytes as Uint8Array<ArrayBuffer>, "application/pdf");
+    } catch {
+      setError("Couldn't make the PDF.");
+    }
+  }
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -50,6 +67,17 @@ export function Tracker({ vault }: { vault: Vault }) {
           </select>
           <button type="button" className="text-xs text-muted underline" onClick={() => vault.applications.delete(a.id)}>remove</button>
         </div>
+        {a.tailored && (
+          <p className="flex flex-wrap gap-3 text-sm">
+            <span className="text-muted">Tailored version from {a.tailored.at.slice(0, 10)}</span>
+            <button type="button" className="underline" aria-label={`Download tailored text for ${a.company}`} onClick={() => download(`${fileName(`${a.company} ${a.title}`)}.txt`, a.tailored!.text, "text/plain")}>
+              Text
+            </button>
+            <button type="button" className="underline" aria-label={`Download tailored PDF for ${a.company}`} onClick={() => void pdf(a)}>
+              PDF
+            </button>
+          </p>
+        )}
         <textarea className={`${field} w-full`} rows={2} aria-label={`Notes on ${a.title} at ${a.company}`} placeholder="Notes: contact, referral, next step" defaultValue={a.notes} onBlur={(e) => vault.applications.update(a.id, { notes: e.target.value })} />
       </Card>
     </li>
@@ -66,8 +94,26 @@ export function Tracker({ vault }: { vault: Vault }) {
           <Button type="submit">Add</Button>
         </form>
       </Card>
+      {(all?.length ?? 0) > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <select className={field} aria-label="Filter by stage" value={stage} onChange={(e) => setStageShown(e.target.value)}>
+            <option value="">All stages</option>
+            {STAGES.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
+          </select>
+          <select className={field} aria-label="Filter by resume" value={lane === undefined ? "all" : `is:${lane}`} onChange={(e) => setLaneShown(e.target.value === "all" ? undefined : e.target.value.slice(3))}>
+            <option value="all">All resumes</option>
+            {used.map((name) => (
+              <option key={name} value={`is:${name}`}>{name || "Resume not recorded"}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm">{error}</p>}
+      {(all?.length ?? 0) > 0 && shown.length === 0 && <p className="text-sm text-muted">Nothing matches these filters.</p>}
       {STAGES.map((s) => {
-        const here = (all ?? []).filter((a) => a.stage === s.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        const here = shown.filter((a) => a.stage === s.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         return here.length ? (
           <section key={s.id} className="space-y-2">
             <h2 className="text-sm font-medium uppercase text-muted">{s.label} ({here.length})</h2>

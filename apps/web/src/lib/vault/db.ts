@@ -1,6 +1,7 @@
 import { Dexie, type EntityTable } from "dexie";
 import type { Lane, VaultItem } from "@offerlane/schema";
 import type { Draft } from "../resume/parse";
+import type { Resume } from "../tailor/plan";
 import { emptyProfile, titlesFrom } from "./profile";
 
 export interface ResumeDocument {
@@ -31,6 +32,7 @@ export interface Application {
   notes: string;
   appliedAt: string;
   updatedAt: string;
+  tailored?: { at: string; text: string; resume: Resume }; // the version made for this job
 }
 
 /** You: contact details, links, job preferences and facts imported from your links. One row, id "me". */
