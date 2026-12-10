@@ -103,14 +103,22 @@ export async function toPdf(resume: Resume, size = SIZES[0]): Promise<Pdf> {
   return { bytes: await doc.save(), pages: doc.getPageCount(), replaced: [...replaced] };
 }
 
-/** Shrinks the type a little, then leaves out the least relevant lines, until the resume fits one page. */
-export async function fitOnePage(resume: Resume): Promise<{ resume: Resume; pdf: Pdf; size: number; dropped: number }> {
+/** The same lines in the largest type that fits one page, or the smallest if none does. */
+export async function shrinkToFit(resume: Resume): Promise<{ pdf: Pdf; size: number }> {
   let pdf = await toPdf(resume);
   let size = SIZES[0];
   for (const smaller of SIZES.slice(1)) {
     if (pdf.pages === 1) break;
     pdf = await toPdf(resume, (size = smaller));
   }
+  return { pdf, size };
+}
+
+/** Shrinks the type a little, then leaves out the least relevant lines, until the resume fits one page. */
+export async function fitOnePage(resume: Resume): Promise<{ resume: Resume; pdf: Pdf; size: number; dropped: number }> {
+  const shrunk = await shrinkToFit(resume);
+  const { size } = shrunk;
+  let { pdf } = shrunk;
   let fitted = resume;
   let dropped = 0;
   while (pdf.pages > 1) {

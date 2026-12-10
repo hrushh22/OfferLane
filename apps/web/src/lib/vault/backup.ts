@@ -2,6 +2,11 @@ import { laneSchema, vaultItemSchema } from "@offerlane/schema";
 import { z } from "zod";
 import type { Vault } from "./db";
 
+const bullet = z.object({ id: z.string(), source: z.string(), text: z.string(), score: z.number(), include: z.boolean() });
+const entry = z.object({ title: z.string(), organisation: z.string(), start: z.string(), end: z.string(), bullets: z.array(bullet) });
+const resume = z.object({ header: z.array(z.string()), sections: z.array(z.object({ kind: vaultItemSchema.shape.kind, entries: z.array(entry) })) });
+const tailored = z.object({ at: z.string(), text: z.string(), resume });
+
 const contents = z.object({
   documents: z.array(
     z.object({
@@ -16,7 +21,7 @@ const contents = z.object({
     .array(z.object({ key: z.string(), laneId: z.string(), jobId: z.string(), title: z.string(), company: z.string(), features: z.array(z.number().nullable()), good: z.boolean(), at: z.string() }))
     .default([]),
   applications: z
-    .array(z.object({ id: z.string(), title: z.string(), company: z.string(), url: z.string(), lane: z.string(), stage: z.enum(["saved", "applied", "interview", "offer", "closed"]), notes: z.string(), appliedAt: z.string(), updatedAt: z.string() }))
+    .array(z.object({ id: z.string(), title: z.string(), company: z.string(), url: z.string(), lane: z.string(), stage: z.enum(["saved", "applied", "interview", "offer", "closed"]), notes: z.string(), appliedAt: z.string(), updatedAt: z.string(), tailored: tailored.optional() }))
     .default([]),
   profile: z
     .array(

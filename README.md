@@ -9,9 +9,13 @@ role and keep track of where you applied, all in one place. **[Try it](https://h
 - **Profile:** upload your resumes (PDF, Word or text) and add your links and details once.
 - **Jobs:** browse openings from public company job boards, refreshed through the day. Filter by how recent, kind of
   role, level, remote and visa sponsorship. See every job, or the best matches for one of your resumes.
-- **Tailor:** start from one of your resumes and a job description, and get a one-page version built from your own
-  lines. Download it as PDF, Word or LaTeX.
+- **Tailor:** paste a job description and say what you want changed. See which keywords you cover, review each
+  suggested rewrite, and download a one-page resume as PDF, Word or LaTeX.
 - **Tracker:** keep each application, its stage and the resume you sent in one list.
+- **Interview:** practise with an on-screen 3D interviewer. Answer by typing or speaking and get feedback.
+- **Insights:** see what the current openings ask for.
+
+AI rewriting and interview wording can optionally use a small model that runs inside your browser.
 
 ## Your data stays with you
 - **We don't store any of your personal details.** OfferLane has no server or database that holds user data, so there
@@ -20,6 +24,8 @@ role and keep track of where you applied, all in one place. **[Try it](https://h
 - Your resumes, profile and tracker are stored only in your own browser, on your device. They are never uploaded to us.
 - Matching runs in your browser too.
 - The app contacts GitHub or ORCID only when you ask it to import your projects or papers.
+- Optional models are downloaded to your browser and run on your device. If you answer interview questions by voice,
+  your browser's speech service may send the audio to the browser's maker.
 - Your data is protected the way the rest of your browser is: other websites can't read it, and locking your device
   keeps it private.
 - Clearing your browser data removes everything. To keep a copy, or to move to another computer, download an encrypted
