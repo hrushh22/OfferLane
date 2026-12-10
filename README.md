@@ -22,7 +22,7 @@ AI rewriting and interview wording can optionally use a small model that runs in
 - **We don't store any of your personal details.** OfferLane has no server or database that holds user data, so there
   is nothing about you on our side to leak, sell or share.
 - There are no accounts, no cookies and no analytics.
-- Your resumes, profile and tracker are stored only in your own browser, on your device. They are never uploaded to us.
+- Your resumes, profile, tracker and past interviews are stored only in your own browser, on your device. They are never uploaded to us.
 - Matching runs in your browser too.
 - The app contacts GitHub or ORCID only when you ask it to import your projects or papers.
 - Camera video is analysed on your device. It is never recorded or uploaded.
