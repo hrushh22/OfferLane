@@ -14,6 +14,7 @@
     "audit:bias": "vitest run evals/bias"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0",
     "@mlc-ai/web-llm": "^0.2.79",
     "@offerlane/schema": "*",
     "clsx": "^2.1.1",

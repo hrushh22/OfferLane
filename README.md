@@ -12,7 +12,8 @@ role and keep track of where you applied, all in one place. **[Try it](https://h
 - **Tailor:** paste a job description and say what you want changed. See which keywords you cover, review each
   suggested rewrite, and download a one-page resume as PDF, Word or LaTeX.
 - **Tracker:** keep each application, its stage and the resume you sent in one list.
-- **Interview:** practise with an on-screen 3D interviewer. Answer by typing or speaking and get feedback.
+- **Interview:** practise with an on-screen 3D interviewer. Answer by typing or speaking and get
+  feedback, with optional eye contact and posture hints from your camera.
 - **Insights:** see what the current openings ask for.
 
 AI rewriting and interview wording can optionally use a small model that runs inside your browser.
@@ -24,6 +25,7 @@ AI rewriting and interview wording can optionally use a small model that runs in
 - Your resumes, profile and tracker are stored only in your own browser, on your device. They are never uploaded to us.
 - Matching runs in your browser too.
 - The app contacts GitHub or ORCID only when you ask it to import your projects or papers.
+- Camera video is analysed on your device. It is never recorded or uploaded.
 - Optional models are downloaded to your browser and run on your device. If you answer interview questions by voice,
   your browser's speech service may send the audio to the browser's maker.
 - Your data is protected the way the rest of your browser is: other websites can't read it, and locking your device
