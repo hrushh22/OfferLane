@@ -1,11 +1,13 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Avatar } from "../interview/Avatar";
 import { bodyText, type BodySummary } from "../interview/body";
 import { CameraPanel } from "../interview/CameraPanel";
+import type { CodingResult } from "../interview/coding/CodingRound";
+import { enterFullscreen, exitFullscreen, Room } from "../interview/Room";
 import { useCamera } from "../interview/useCamera";
 import { assess, CRITERIA, fullAnswer, LABELS, reportText, summarise, type Evaluation } from "../interview/evaluator";
 import { followUp, plan } from "../interview/interviewer";
@@ -17,6 +19,10 @@ import { getProfile } from "../lib/vault/profile";
 
 const FIELD = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm";
 const QUIET = "border border-line bg-surface text-text";
+const DARK = "border border-white/25 bg-white/10 text-white hover:bg-white/20";
+const CodingRound = lazy(() => import("../interview/coding/CodingRound").then((m) => ({ default: m.CodingRound })));
+
+const codingText = (c: CodingResult) => `${c.title} (${c.language}): ${c.passed} of ${c.total} tests passed in ${Math.max(1, Math.round(c.seconds / 60))} min`;
 
 function Feedback({ result, look }: { result: Evaluation; look?: BodySummary }) {
   return (
@@ -62,7 +68,7 @@ export function Interview({ vault }: { vault: Vault }) {
   const [chat, setChat] = useState<Chat>();
   const [modelStatus, setModelStatus] = useState("");
 
-  const [stage, setStage] = useState<"setup" | "asking" | "feedback" | "report">("setup");
+  const [stage, setStage] = useState<"setup" | "asking" | "feedback" | "coding" | "report">("setup");
   const [questions, setQuestions] = useState<Question[]>([]);
   const [done, setDone] = useState<Exchange[]>([]);
   const [results, setResults] = useState<Evaluation[]>([]);
@@ -73,8 +79,14 @@ export function Interview({ vault }: { vault: Vault }) {
   const [speaking, setSpeaking] = useState(false);
   const [mic, setMic] = useState(false);
   const [micError, setMicError] = useState("");
+  const [partial, setPartial] = useState("");
+  const [typing, setTyping] = useState(() => !canListen());
+  const [micRound, setMicRound] = useState(0); // restarts the microphone after a pause
+  const [spoken, setSpoken] = useState(0);
+  const [withCode, setWithCode] = useState(true);
+  const [withCamera, setWithCamera] = useState(true);
+  const [coding, setCoding] = useState<CodingResult>();
   const stopSpeech = useRef<() => void>(() => {});
-  const stopMic = useRef<() => void>(() => {});
   const camera = useCamera();
   const [looks, setLooks] = useState<(BodySummary | undefined)[]>([]);
   const run = useRef(0); // a restart makes replies still on the way stale
@@ -83,10 +95,38 @@ export function Interview({ vault }: { vault: Vault }) {
     () => () => {
       run.current++;
       stopSpeech.current();
-      stopMic.current();
+      exitFullscreen();
     },
     [],
   );
+
+  // Hands-free: the microphone listens whenever it is your turn to answer.
+  const yourTurn = stage === "asking" && !speaking && !busy && !typing;
+  useEffect(() => {
+    if (!yourTurn) return;
+    let stale = false;
+    let again = 0;
+    setMic(true);
+    const stop = listen(
+      (heard) => !stale && setAnswer((a) => (a ? `${a} ${heard}` : heard)),
+      (error) => {
+        if (stale) return;
+        setMic(false);
+        if (error) {
+          setMicError(error);
+          setTyping(true);
+        } else again = window.setTimeout(() => setMicRound((n) => n + 1), 300);
+      },
+      (text) => !stale && setPartial(text),
+    );
+    return () => {
+      stale = true;
+      window.clearTimeout(again);
+      stop();
+      setMic(false);
+      setPartial("");
+    };
+  }, [yourTurn, micRound]);
 
   if (!data) return null;
   const resume = data.resumes.find((r) => r.lane.id === laneId) ?? data.resumes[0];
@@ -100,14 +140,15 @@ export function Interview({ vault }: { vault: Vault }) {
 
   const say = (text: string, quiet = muted) => {
     stopSpeech.current();
-    stopSpeech.current = speak(text, quiet, setSpeaking);
+    stopSpeech.current = speak(text, quiet, setSpeaking, setSpoken);
   };
-  const silence = () => {
-    stopSpeech.current();
-    stopMic.current();
-  };
+  const silence = () => stopSpeech.current();
 
   async function start() {
+    enterFullscreen();
+    if (withCamera && !camera.stream) void camera.turnOn();
+    setCoding(undefined);
+    setMicError("");
     const id = ++run.current;
     setBusy(true);
     const planned = await plan(
@@ -131,7 +172,11 @@ export function Interview({ vault }: { vault: Vault }) {
     const upcoming = questions[from];
     if (!upcoming) {
       silence();
-      setStage("report");
+      if (withCode && type !== "behavioural" && !coding) {
+        setStage("coding");
+        return;
+      }
+      finish();
       return;
     }
     camera.meter.reset();
@@ -143,7 +188,7 @@ export function Interview({ vault }: { vault: Vault }) {
     const id = run.current;
     silence();
     setBusy(true);
-    const text = skip ? "" : answer.trim();
+    const text = skip ? "" : `${answer} ${partial}`.trim();
     if (!open && !skip) {
       const more = await followUp(question!, text, chat);
       if (id !== run.current) return;
@@ -168,25 +213,26 @@ export function Interview({ vault }: { vault: Vault }) {
     else next(done.length + 1);
   }
 
-  function toggleMic() {
-    if (mic) return stopMic.current();
-    stopSpeech.current();
-    setMicError("");
-    setMic(true);
-    stopMic.current = listen(
-      (heard) => setAnswer((a) => (a ? `${a} ${heard}` : heard)),
-      (error) => {
-        setMic(false);
-        setMicError(error ?? "");
-      },
-    );
+  function finish() {
+    exitFullscreen();
+    setStage("report");
   }
 
   function leave() {
     run.current++;
     silence();
+    exitFullscreen();
     setBusy(false);
     setStage("setup");
+  }
+
+  // Ending early still shows the report for what you answered.
+  function end() {
+    if (done.length === 0) return leave();
+    run.current++;
+    silence();
+    setBusy(false);
+    finish();
   }
 
   async function useModel() {
@@ -201,7 +247,7 @@ export function Interview({ vault }: { vault: Vault }) {
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([reportText(title, done, results) + looks.map((l, i) => (l ? `\nQuestion ${i + 1} on camera: ${bodyText(l)}` : "")).join("")], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([(coding ? `Coding round: ${codingText(coding)}\n${coding.code}\n\n` : "") + reportText(title, done, results) + looks.map((l, i) => (l ? `\nQuestion ${i + 1} on camera: ${bodyText(l)}` : "")).join("")], { type: "text/plain" }));
     Object.assign(document.createElement("a"), { href: url, download: "interview-report.txt" }).click();
     URL.revokeObjectURL(url);
   }
@@ -282,6 +328,17 @@ export function Interview({ vault }: { vault: Vault }) {
             </div>
           )}
           {chat && <Badge tone="good">In-browser model ready</Badge>}
+          {type !== "behavioural" && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={withCode} onChange={(e) => setWithCode(e.target.checked)} /> End with a coding round
+            </label>
+          )}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={withCamera} onChange={(e) => setWithCamera(e.target.checked)} /> Turn my camera on (eye contact and posture feedback)
+          </label>
+          <p className="text-muted">
+            The interview opens full screen and you answer out loud, or type. {canListen() && "Your browser's speech service may send the audio to the browser maker."}
+          </p>
           {modelStatus && (
             <p role="status" className="text-muted">
               {modelStatus}
@@ -313,6 +370,11 @@ export function Interview({ vault }: { vault: Vault }) {
               ))}
             </ul>
           </div>
+          {coding && (
+            <p>
+              <span className="font-medium">Coding round:</span> {codingText(coding)}
+            </p>
+          )}
           <p className="text-muted">Scores come from simple checks on your words. Treat them as a guide, not a verdict.</p>
           <div className="flex gap-2">
             <Button onClick={download}>Download report</Button>
@@ -334,71 +396,71 @@ export function Interview({ vault }: { vault: Vault }) {
     );
   }
 
-  const listening = stage === "asking" && !speaking && !busy && (mic || answer.length > 0);
-  return (
-    <div className="grid items-start gap-4 md:grid-cols-2">
-      <div className="space-y-2">
-        <Avatar mood={speaking ? "speaking" : listening ? "listening" : "idle"} />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            className={QUIET}
-            aria-pressed={muted}
-            onClick={() => {
-              setMuted(!muted);
-              if (!muted) stopSpeech.current();
+  if (stage === "coding")
+    return (
+      <div className="fixed inset-0 z-50 overflow-auto bg-surface p-3" role="dialog" aria-modal="true" aria-label="Coding round">
+        <Suspense fallback={<p className="text-sm text-muted">Opening the coding window…</p>}>
+          <CodingRound
+            seed={run.current + done.length}
+            onDone={(result: CodingResult) => {
+              setCoding(result);
+              finish();
             }}
-          >
-            {muted ? "Unmute voice" : "Mute voice"}
-          </Button>
-          {stage === "asking" && (
-            <Button className={QUIET} onClick={() => say(prompt, false)} disabled={muted}>
+            onLeave={finish}
+          />
+        </Suspense>
+      </div>
+    );
+
+  const heard = stage === "asking" && !typing ? `${answer} ${partial}`.trim() : "";
+  return (
+    <Room
+      progress={`Question ${index + 1} of ${questions.length}${open ? " (follow-up)" : ""}`}
+      speaking={speaking}
+      listening={mic}
+      caption={prompt}
+      spoken={spoken}
+      heard={heard}
+      camera={camera}
+      muted={muted}
+      onMute={() => {
+        setMuted(!muted);
+        if (!muted) stopSpeech.current();
+      }}
+      onLeave={end}
+      panel={stage === "feedback" && <Feedback result={results.at(-1)!} look={looks.at(-1)} />}
+    >
+      {stage === "feedback" ? (
+        <div className="flex justify-center">
+          <Button onClick={() => next(done.length)}>{done.length < questions.length ? "Next question" : withCode && type !== "behavioural" ? "Go to the coding round" : "See report"}</Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {typing && <textarea className={`${FIELD} min-h-20 text-text`} aria-label="Your answer" placeholder="Type your answer…" value={answer} onChange={(e) => setAnswer(e.target.value)} />}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {!typing && (
+              <span role="status" className="text-sm text-white/70">
+                {mic ? "● Listening" : speaking ? "Interviewer speaking" : ""}
+              </span>
+            )}
+            <Button disabled={busy || !`${answer}${partial}`.trim()} onClick={() => submit()}>
+              {busy ? "One moment…" : typing ? "Send answer" : "Done answering"}
+            </Button>
+            {canListen() && (
+              <Button className={DARK} onClick={() => setTyping(!typing)}>
+                {typing ? "Speak instead" : "Type instead"}
+              </Button>
+            )}
+            <Button className={DARK} disabled={muted || busy} onClick={() => say(prompt, false)}>
               Repeat question
             </Button>
-          )}
-          <Button className={QUIET} onClick={leave}>
-            Leave
-          </Button>
+            <Button className={DARK} disabled={busy} onClick={() => submit(true)}>
+              Skip
+            </Button>
+          </div>
+          {micError && <p className="text-center text-sm text-amber-300">{micError}</p>}
         </div>
-        <CameraPanel camera={camera} />
-      </div>
-      <Card className="space-y-3">
-        <p className="text-sm text-muted">
-          Question {index + 1} of {questions.length}
-          {open && " (follow-up)"}
-        </p>
-        <p className="font-medium" aria-live="polite">
-          {prompt}
-        </p>
-        {stage === "feedback" ? (
-          <>
-            <Feedback result={results.at(-1)!} look={looks.at(-1)} />
-            <Button onClick={() => next(done.length)}>{done.length < questions.length ? "Next question" : "See report"}</Button>
-          </>
-        ) : (
-          <>
-            <textarea className={`${FIELD} min-h-40`} aria-label="Your answer" placeholder="Type your answer…" value={answer} onChange={(e) => setAnswer(e.target.value)} />
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || !answer.trim()} onClick={() => submit()}>
-                {busy ? "One moment…" : "Send answer"}
-              </Button>
-              {canListen() && (
-                <Button className={QUIET} aria-pressed={mic} onClick={toggleMic} disabled={busy}>
-                  {mic ? "Stop microphone" : "Speak instead"}
-                </Button>
-              )}
-              <Button className={QUIET} disabled={busy} onClick={() => submit(true)}>
-                Skip
-              </Button>
-            </div>
-            {canListen() && <p className="text-xs text-muted">If you use the microphone, your browser's speech service may send the audio to the browser maker.</p>}
-            {micError && (
-              <p role="status" className="text-sm text-warn">
-                {micError}
-              </p>
-            )}
-          </>
-        )}
-      </Card>
-    </div>
+      )}
+    </Room>
   );
 }
