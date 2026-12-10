@@ -5,6 +5,8 @@ import { Card } from "../../components/ui/card";
 import { CodeEditor } from "./CodeEditor";
 import { matches, show, type Outcome } from "./execute";
 import { PROBLEMS, type Language, type TestCase } from "./problems";
+import { CodingFeedback } from "./CodingFeedback";
+import { reviewCode, type CodingReview } from "./review";
 import { createRunner } from "./runner";
 
 export interface CodingResult {
@@ -14,6 +16,7 @@ export interface CodingResult {
   total: number;
   code: string;
   seconds: number;
+  review: CodingReview;
 }
 
 interface Props {
@@ -24,10 +27,11 @@ interface Props {
 
 interface Report {
   kind: "run" | "submit";
+  review?: CodingReview;
   rows: { test: TestCase; outcome: Outcome; ok: boolean }[];
 }
 
-const MINUTES = { easy: 20, medium: 30 } as const;
+const MINUTES = { easy: 20, medium: 30, hard: 40 } as const;
 const QUIET = "border border-line bg-transparent text-text";
 
 export function CodingRound(props: Props) {
@@ -71,12 +75,18 @@ function Round({ seed, onDone, onLeave }: Props) {
       const outcome = outcomes[i] ?? { error: "Not run.", logs: "" };
       return { test, outcome, ok: outcome.error === undefined && matches(outcome.value, test.expected) };
     });
-    setReport({ kind, rows });
     setBusy("");
     if (kind === "submit") {
       const passed = rows.filter((r) => r.ok).length;
-      setResult({ title: problem.title, language, passed, total: rows.length, code, seconds: spent });
-    }
+      const failed = rows
+        .filter((r) => !r.ok && !r.test.hidden)
+        .map(({ test, outcome }) => `${test.args.map(show).join(", ")} -> expected ${show(test.expected)}, ${outcome.error ? `error: ${outcome.error}` : `got ${show(outcome.value)}`}`);
+      const hiddenFailed = rows.filter((r) => !r.ok && r.test.hidden).length;
+      if (hiddenFailed) failed.push(`${hiddenFailed} hidden ${hiddenFailed === 1 ? "test" : "tests"} failed`);
+      const review = reviewCode(problem, language, code, passed, rows.length, failed);
+      setReport({ kind, rows, review });
+      setResult({ title: problem.title, language, passed, total: rows.length, code, seconds: spent, review });
+    } else setReport({ kind, rows });
   }
 
   // When the clock runs out, submit whatever is in the editor once.
@@ -96,10 +106,7 @@ function Round({ seed, onDone, onLeave }: Props) {
     <div className="@container h-full min-h-0">
       <div className="flex h-full flex-col gap-3 overflow-auto @3xl:flex-row @3xl:overflow-hidden">
         <Card className="shrink-0 space-y-4 text-sm @3xl:w-2/5 @3xl:shrink @3xl:overflow-auto">
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">{problem.title}</h2>
-            <Badge tone={problem.difficulty === "easy" ? "good" : "warn"}>{problem.difficulty}</Badge>
-          </div>
+          <h2 className="text-lg font-semibold">{problem.title}</h2>
           {problem.statement.map((p) => (
             <p key={p}>{p}</p>
           ))}
@@ -190,6 +197,7 @@ function Results({ busy, report }: { busy: string; report: Report | undefined })
           </li>
         ))}
       </ul>
+      {report.review && <CodingFeedback review={report.review} />}
     </div>
   );
 }

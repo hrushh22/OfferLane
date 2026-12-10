@@ -7,6 +7,8 @@ import { Avatar } from "../interview/Avatar";
 import { bodyText, type BodySummary } from "../interview/body";
 import { CameraPanel } from "../interview/CameraPanel";
 import type { CodingResult } from "../interview/coding/CodingRound";
+import { CodingFeedback } from "../interview/coding/CodingFeedback";
+import { reviewText } from "../interview/coding/review";
 import { enterFullscreen, exitFullscreen, Room } from "../interview/Room";
 import { download, History } from "../interview/History";
 import { useCamera } from "../interview/useCamera";
@@ -131,10 +133,15 @@ export function Interview({ vault }: { vault: Vault }) {
     };
   }, [yourTurn, micRound]);
 
+  // The camera is only for the spoken questions: it goes off for the coding round and the report, whichever way you got there.
+  useEffect(() => {
+    if (stage === "coding" || stage === "report") camera.turnOff();
+  }, [stage]);
+
   // Saved after every answer, so ending early or closing the tab loses nothing.
   const report = () => {
     const camera = looks.map((l, i) => (l ? `\nQuestion ${i + 1} on camera: ${bodyText(l)}` : "")).join("");
-    const code = coding ? `Coding round: ${codingText(coding)}\n${coding.code}\n\n` : "";
+    const code = coding ? `Coding round: ${codingText(coding)}\n${reviewText(coding.review)}\n\nYour code:\n${coding.code}\n\n` : "";
     return code + reportText(reportTitle.current, done, results) + camera;
   };
   useEffect(() => {
@@ -385,9 +392,12 @@ export function Interview({ vault }: { vault: Vault }) {
             </ul>
           </div>
           {coding && (
-            <p>
-              <span className="font-medium">Coding round:</span> {codingText(coding)}
-            </p>
+            <div className="space-y-2">
+              <p>
+                <span className="font-medium">Coding round:</span> {codingText(coding)}
+              </p>
+              <CodingFeedback review={coding.review} />
+            </div>
           )}
           <p className="text-muted">Scores come from simple checks on your words. Treat them as a guide, not a verdict.</p>
           <div className="flex gap-2">

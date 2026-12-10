@@ -71,6 +71,7 @@ interface Props {
 
 /** A video-call style interview: the interviewer fills the screen, captions run along the bottom. */
 export function Room({ progress, speaking, listening, caption, spoken, heard, camera, muted, onMute, onLeave, panel, children }: Props) {
+  const on = !!camera.stream || camera.starting;
   useEffect(() => {
     const before = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -92,14 +93,15 @@ export function Room({ progress, speaking, listening, caption, spoken, heard, ca
             <Button className={DARK} aria-pressed={muted} onClick={onMute}>
               {muted ? "Unmute voice" : "Mute voice"}
             </Button>
-            <Button className={DARK} onClick={camera.stream ? camera.turnOff : camera.turnOn}>
-              {camera.stream ? "Camera off" : "Camera on"}
+            <Button className={DARK} aria-pressed={on} onClick={on ? camera.turnOff : camera.turnOn}>
+              {on ? "Camera off" : "Camera on"}
             </Button>
             <Button className="bg-red-600 text-white" onClick={onLeave}>
               End interview
             </Button>
           </span>
         </div>
+        {!camera.stream && camera.status && <p className="absolute right-3 bottom-3 max-w-56 rounded-md bg-black/70 px-2 py-1 text-xs">{camera.status}</p>}
         {camera.stream && (
           <div className="absolute right-3 bottom-3 w-32 sm:w-56">
             <video

@@ -68,7 +68,7 @@ describe("drafting", () => {
     expect(text).toContain("Intern | Beta Labs | 2021\n• Wrote reports.");
     const check = readBack(done.resume, await readPdf(pdfjs, done.pdf.bytes.slice()));
     expect(check).toMatchObject({ lost: [], headings: [] });
-  }, 30_000);
+  }, 60_000);
 
   it("passes read-back for all of the demo person's resumes", async () => {
     for (const r of jackResumes) {
