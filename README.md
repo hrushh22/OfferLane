@@ -1,7 +1,7 @@
 # OfferLane
 
 A free, open-source job-hunt portal. Find fresh openings, see which ones fit your resume, tailor your resume for a
-role and keep track of where you applied, all in one place. **[Try it](https://hrushh22.github.io/OfferLane/)**
+role and keep track of where you applied, all in one place.
 
 **Status:** early and changing quickly. More is on the way.
 
