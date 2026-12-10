@@ -18,13 +18,40 @@ function Clock() {
   );
 }
 
+// Older Safari only has the prefixed names. iPhones have neither: the room still covers the page.
+type Screen = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+type Fillable = HTMLElement & { webkitRequestFullscreen?: () => void };
+
+const filled = () => Boolean(document.fullscreenElement ?? (document as Screen).webkitFullscreenElement);
+const canFill = () => "requestFullscreen" in document.documentElement || "webkitRequestFullscreen" in document.documentElement;
+
 /** Takes the whole screen where the browser allows it. Call from a click. */
 export function enterFullscreen() {
-  void document.documentElement.requestFullscreen?.().catch(() => {});
+  const page = document.documentElement as Fillable;
+  if (page.requestFullscreen) void page.requestFullscreen().catch(() => {});
+  else page.webkitRequestFullscreen?.();
 }
 
 export function exitFullscreen() {
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  if (!filled()) return;
+  if (document.exitFullscreen) void document.exitFullscreen().catch(() => {});
+  else (document as Screen).webkitExitFullscreen?.();
+}
+
+function FullscreenButton() {
+  const [on, setOn] = useState(filled);
+  useEffect(() => {
+    const update = () => setOn(filled());
+    const events = ["fullscreenchange", "webkitfullscreenchange"];
+    events.forEach((e) => document.addEventListener(e, update));
+    return () => events.forEach((e) => document.removeEventListener(e, update));
+  }, []);
+  if (!canFill()) return null;
+  return (
+    <Button className={DARK} onClick={on ? exitFullscreen : enterFullscreen}>
+      {on ? "Exit full screen" : "Full screen"}
+    </Button>
+  );
 }
 
 interface Props {
@@ -60,7 +87,8 @@ export function Room({ progress, speaking, listening, caption, spoken, heard, ca
           <span>
             {progress} · <Clock />
           </span>
-          <span className="flex gap-2">
+          <span className="flex flex-wrap justify-end gap-2">
+            <FullscreenButton />
             <Button className={DARK} aria-pressed={muted} onClick={onMute}>
               {muted ? "Unmute voice" : "Mute voice"}
             </Button>
