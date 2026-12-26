@@ -1,0 +1,73 @@
+name: Pages
+# The site is built from the private source repo, read with a read-only deploy key.
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Crawl, then a fresh deploy.
+    - cron: "13,43 * * * *" # GitHub delays or drops many scheduled runs, so ask twice an hour
+  workflow_dispatch:
+permissions:
+  contents: write # the crawl state and history log are kept as release assets
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }} # the feed data release lives here, not in the source repo
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: hrushh22/OfferLane-src
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: astral-sh/setup-uv@v7
+      - name: Fetch the previous crawl state
+        run: |
+          mkdir -p .feed
+          gh release view feed-data >/dev/null 2>&1 ||
+            gh release create feed-data --latest=false --title "Feed data" --notes "Crawl state and the daily history log. Updated by the Pages workflow."
+          # The state, today's log to append to and the last 30 days of logs for the market signals.
+          names=$(gh release view feed-data --json assets --jq '.assets[].name')
+          for asset in state.json.gz $(for d in $(seq 0 30); do echo "events-$(date -u -d "-$d day" +%F).parquet"; done); do
+            if grep -qx "$asset" <<< "$names"; then
+              gh release download feed-data --dir .feed --pattern "$asset"
+            fi
+          done
+          touch .feed/.fetched
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: embedding-model-${{ hashFiles('crawler/feed/embed.py') }}
+      - name: Crawl job boards
+        run: uv run --directory crawler python -m feed --state ../.feed --out ../apps/web/public/data --models ../.models
+        env:
+          CRAWLER_USER_AGENT: OfferLane-feed/0.1 (+https://github.com/${{ github.repository }})
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+          VITE_API_BASE: ${{ vars.OFFERLANE_API_BASE }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: apps/web/dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Save the crawl state
+        # Only the logs this run wrote. A day with no changes yet has no history file.
+        run: |
+          gh release upload feed-data .feed/state.json.gz $(find .feed -name 'events-*.parquet' -newer .feed/.fetched) --clobber
